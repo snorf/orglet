@@ -111,11 +111,11 @@ Plans:
 - [x] 17-01-PLAN.md — FieldDef.frozen + isComputed + freezeSchema, frozen-aware isVirtual, _orglet.org_mode table and ARCHIVE_READER
 - [x] 17-02-PLAN.md — READ_ONLY_STATUS_CODE + readOnlyArchive (403) and the DmlEngine archive guard (refuse first, no importMode)
 - [x] 17-03-PLAN.md — Archive DDL planner (no FK/NOT NULL/unique/limits) and migrate archive option (additive only, no backfill)
-- [ ] 17-04-PLAN.md — isComputed at every read-path formula site, registries skip frozen fields, formula-site audit gate
+- [x] 17-04-PLAN.md — isComputed at every read-path formula site, registries skip frozen fields, formula-site audit gate
 - [x] 17-05-PLAN.md — Route classification table + fail-closed archive hook (D-06 test) and SOAP write-operation faults
 - [x] 17-06-PLAN.md — orglet check shows mode/as-of (text, summary, JSON); reset needs --confirm-archive-reset
 - [x] 17-07-PLAN.md — Synthetic archive reader session, unauthenticated /orglet/status, UI mode indicator
-- [ ] 17-08-PLAN.md — @orglet/archive createArchiveOrg, readArchiveIdentity, cmdt drift, FsBlobStore, shared test helper
+- [x] 17-08-PLAN.md — @orglet/archive createArchiveOrg, readArchiveIdentity, cmdt drift, FsBlobStore, shared test helper
 - [ ] 17-09-PLAN.md — orglet up reads the mode first: archive branch, "load, up, up" row-count test, end-to-end archive app
 - [ ] 17-10-PLAN.md — archive-readonly conformance leg (jsforce + simple-salesforce, no retry) and README archive section
 **Notes**: Discuss-phase decisions: the read-only status code and whether it carries the `UNSUPPORTED:` marker (D1, owns ARCH-02); the foreign-key policy of archive-mode DDL (D2, shapes the tables the loader writes); frozen-storage naming (`frozen` flag versus storage enum). Audit every `formula !== undefined` site.
@@ -189,7 +189,7 @@ Plans:
 | 14. Check Report & Enterprise Acceptance | v1.1 | 12/12 | Complete    | 2026-10-31 |
 | 15. Files Model | v1.2 | 10/10 | Complete    | 2026-11-04 |
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
-| 17. Archive Mode & Read-Only | v1.2 | 6/10 | In Progress|  |
+| 17. Archive Mode & Read-Only | v1.2 | 8/10 | In Progress|  |
 | 18. Archive Loader | v1.2 | 0/0 | Not started | - |
 | 19. Erasure | v1.2 | 0/0 | Not started | - |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
@@ -203,7 +203,7 @@ Unsequenced ideas captured for a later milestone. 999.1-999.7 (the gaps observed
 
 **Goal:** Load __e platform events as objects that accept POST /sobjects (publish) and describe correctly but store nothing queryable, with an optional change-event stream, as groundwork for EVT-01 (CDC/Platform Events to Kafka/SQS). Removes UNSUPPORTED:object-kind for __e.
 **Requirements:** TBD
-**Plans:** 6/10 plans executed
+**Plans:** 8/10 plans executed
 
 Plans:
 - [ ] TBD (promote with /gsd:review-backlog when ready)
