@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.2
 milestone_name: archive mode
 status: verifying
-stopped_at: Phase 16 complete and verified
-last_updated: "2026-11-21T08:39:57.367Z"
+stopped_at: Phase 17 context gathered
+last_updated: "2026-11-21T14:49:57.525Z"
 last_activity: 2026-11-21
 progress:
   total_phases: 11
   completed_phases: 2
   total_plans: 16
   completed_plans: 16
-  percent: 18
+  percent: 29
 ---
 
 # Project State
@@ -206,6 +206,6 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 
 ## Session Continuity
 
-Last session: 2026-11-21T08:26:10.545Z
-Stopped at: Completed 16-06-PLAN.md
-Resume file: None
+Last session: 2026-11-21T14:49:57.519Z
+Stopped at: Phase 17 context gathered
+Resume file: .planning/phases/17-archive-mode-read-only/17-CONTEXT.md
