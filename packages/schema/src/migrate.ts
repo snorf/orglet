@@ -5,6 +5,7 @@
  * reported as an `UNSUPPORTED:schema-*` warning, so a reload never loses data by accident.
  * A foreign key that existing rows would violate is skipped with an `UNSUPPORTED:schema-fk` warning
  * and retried on the next run.
+ * With `archive` (Phase 17) it uses the archive planner and is additive only: it never drops, alters types, tightens NOT NULL, adds foreign keys or backfills, even with `force`.
  * Newly added roll-up summary columns over stored fields are backfilled once, last in the transaction; roll-ups that read a formula field are reported as pendingBackfills for the engine (Phase 13 D-10).
  */
 import { pushDiagnostic, type Diagnostic, type DiagnosticSink, type FieldDef, type OrgSchema } from "@orglet/metadata";
@@ -27,6 +28,8 @@ export interface MigrateOptions {
   orgSchema?: string;
   /** Allow dropping tables/columns and narrowing types. */
   force?: boolean;
+  /** Archive org (Phase 17 D-12, D-14): archive planner, additive DDL only, no backfills; never drops, alters types, tightens NOT NULL or adds FKs, even with force. */
+  archive?: boolean;
 }
 
 export interface MigrateResult {
@@ -65,7 +68,8 @@ function normalizeType(r: { data_type: string; character_maximum_length: number 
     case "character varying":
       return `varchar(${r.character_maximum_length ?? 0})`;
     case "numeric":
-      return `numeric(${r.numeric_precision ?? 0},${r.numeric_scale ?? 0})`;
+      // Unconstrained numeric (archive DDL only; the live planner never creates one) has no precision.
+      return r.numeric_precision === null ? "numeric" : `numeric(${r.numeric_precision},${r.numeric_scale ?? 0})`;
     case "timestamp with time zone":
       return "timestamptz";
     case "time without time zone":
@@ -114,8 +118,9 @@ async function existingSequenceNames(client: PoolClient, orgSchema: string): Pro
 
 export async function migrate(pool: Pool, schema: OrgSchema, options: MigrateOptions = {}): Promise<MigrateResult> {
   const orgSchema = options.orgSchema ?? DEFAULT_ORG_SCHEMA;
-  const force = options.force ?? false;
-  const plans = planSchema(schema);
+  const archive = options.archive ?? false;
+  const force = archive ? false : (options.force ?? false);
+  const plans = planSchema(schema, { archive });
   const statements: string[] = [];
   const sink: DiagnosticSink = { warnings: [], diagnostics: [] };
   const pending: { plan: TablePlan; field: FieldDef }[] = [];
@@ -147,10 +152,19 @@ export async function migrate(pool: Pool, schema: OrgSchema, options: MigrateOpt
         const current = cols.get(column.name);
         if (!current) {
           await run(addColumnSql(orgSchema, plan.table, column));
-          const field = plan.object.fields.find((f) => f.rollup !== undefined && columnName(f) === column.name);
+          // D-14: a roll-up column added to an archive stays empty and frozen; nothing is computed.
+          const field = archive ? undefined : plan.object.fields.find((f) => f.rollup !== undefined && columnName(f) === column.name);
           if (field) (isFormulaRollup(schema, field) ? pending : backfills).push({ plan, field });
         } else if (current.sqlType !== column.sqlType) {
-          await reconcileType(plan, column, current, force, run, sink, orgSchema);
+          if (archive) {
+            const field = fieldOf(plan, column.name);
+            pushDiagnostic(sink, {
+              area: "archive-schema-kept",
+              object: plan.object.name,
+              ...(field !== undefined ? { field } : {}),
+              message: `column ${plan.table}.${column.name} is ${current.sqlType} in the database but ${column.sqlType} in archive DDL; kept (archive orgs are never altered)`,
+            });
+          } else await reconcileType(plan, column, current, force, run, sink, orgSchema);
         }
       }
       for (const name of cols.keys()) {
@@ -159,10 +173,12 @@ export async function migrate(pool: Pool, schema: OrgSchema, options: MigrateOpt
         else {
           const field = fieldOf(plan, name);
           pushDiagnostic(sink, {
-            area: "schema-drop",
+            area: archive ? "archive-schema-kept" : "schema-drop",
             object: plan.object.name,
             ...(field !== undefined ? { field } : {}),
-            message: `column ${plan.table}.${name} is no longer in the metadata; kept (use --force to drop)`,
+            message: archive
+              ? `column ${plan.table}.${name} is not in the metadata; kept (archive orgs are never altered)`
+              : `column ${plan.table}.${name} is no longer in the metadata; kept (use --force to drop)`,
           });
         }
       }
@@ -170,12 +186,13 @@ export async function migrate(pool: Pool, schema: OrgSchema, options: MigrateOpt
     for (const table of existingTables.keys()) {
       if (plans.some((p) => p.table === table)) continue;
       if (force) await run(`DROP TABLE ${quote(orgSchema)}.${quote(table)} CASCADE`);
+      else if (archive) pushDiagnostic(sink, { area: "archive-schema-kept", message: `table ${table} is not in the metadata; kept (archive orgs are never altered)` });
       else pushDiagnostic(sink, { area: "schema-drop", message: `table ${table} is no longer in the metadata; kept (use --force to drop)` });
     }
 
     // 1b. D-02 (Phase 8 rule): a column the metadata wants NOT NULL but the database holds nullable is tightened only
     // when no row violates it; otherwise skipped with one warning and checked again on the next run. Rows are never rewritten.
-    for (const plan of plans) {
+    for (const plan of archive ? [] : plans) {
       const cols = existingTables.get(plan.table);
       if (!cols) continue;
       for (const column of plan.columns) {
@@ -211,7 +228,7 @@ export async function migrate(pool: Pool, schema: OrgSchema, options: MigrateOpt
         await run(indexSql(orgSchema, plan.table, ix));
         indexes.add(ix.name); // two planned indexes can share a truncated identifier() name
       }
-      for (const fk of plan.foreignKeys) {
+      for (const fk of archive ? [] : plan.foreignKeys) {
         if (constraints.has(fk.name)) continue;
         // D-01..D-03: adding a foreign key validates existing rows, and a failed ADD CONSTRAINT aborts the whole
         // transaction. A table created in this run is empty; only a table that existed before can hold values with
@@ -237,7 +254,7 @@ export async function migrate(pool: Pool, schema: OrgSchema, options: MigrateOpt
       }
     }
 
-    // 3. D-10: a roll-up column added to a table that may hold rows is computed once, lower chain levels
+    // 3. (backfills is always empty in archive mode: D-14.) D-10: a roll-up column added to a table that may hold rows is computed once, lower chain levels
     // first, with migration semantics (no hooks, no rules). Later changes come from the engine's recompute.
     // Tables created in this run are empty and need nothing. This must stay the last step: updating a row a
     // second time in one transaction queues a deferred foreign-key check on it, and Postgres then refuses

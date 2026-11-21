@@ -1,8 +1,9 @@
 /**
  * Generates DDL for an OrgSchema. Pure: returns SQL strings, executes nothing.
+ * Archive orgs get a constraint-free variant (planTable `archive`), so a backup is never rejected by the database.
  */
 import { hasSoftDelete, type FieldDef, type OrgSchema, type SObjectDef } from "@orglet/metadata";
-import { columnFor, columnName, identifier, quote, sequenceName, tableName, type ColumnSpec } from "./columns.js";
+import { archiveColumnFor, columnFor, columnName, identifier, quote, sequenceName, tableName, type ColumnSpec } from "./columns.js";
 
 export interface TablePlan {
   object: SObjectDef;
@@ -32,18 +33,31 @@ function isTextType(field: FieldDef): boolean {
   return ["Text", "Email", "Phone", "Url", "Picklist", "TextArea", "EncryptedText", "AutoNumber"].includes(field.type);
 }
 
-export function planTable(schema: OrgSchema, obj: SObjectDef): TablePlan {
+export interface PlanOptions {
+  /** Archive-mode DDL (Phase 17 D-08, D-11): no FKs, no NOT NULL, no unique indexes, no sequences, unconstrained types. */
+  archive?: boolean;
+}
+
+export function planTable(schema: OrgSchema, obj: SObjectDef, options: PlanOptions = {}): TablePlan {
   const table = tableName(obj);
   const columns: ColumnSpec[] = [];
   const foreignKeys: ForeignKeySpec[] = [];
   const indexes: IndexSpec[] = [];
   const sequences: string[] = [];
+  const archive = options.archive === true;
 
   for (const field of obj.fields) {
-    const column = columnFor(field, obj.name);
+    const column = archive ? archiveColumnFor(field) : columnFor(field, obj.name);
     if (!column) continue;
     columns.push(column);
     const col = column.name;
+
+    if (archive) {
+      if (field.type === "Lookup" || field.type === "MasterDetail" || field.type === "MetadataRelationship" || field.unique || field.externalId) {
+        indexes.push({ name: identifier(`ix_${table}_${col}`), unique: false, expression: quote(col) });
+      }
+      continue;
+    }
 
     // MetadataRelationship never gets an FK: seed-time resolution, cycles allowed (D-07).
     if ((field.type === "Lookup" || field.type === "MasterDetail") && field.referenceTo?.length === 1) {
@@ -66,10 +80,10 @@ export function planTable(schema: OrgSchema, obj: SObjectDef): TablePlan {
   return { object: obj, table, columns, foreignKeys, indexes, sequences };
 }
 
-export function planSchema(schema: OrgSchema): TablePlan[] {
+export function planSchema(schema: OrgSchema, options: PlanOptions = {}): TablePlan[] {
   return [...schema.objects.values()]
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((obj) => planTable(schema, obj));
+    .map((obj) => planTable(schema, obj, options));
 }
 
 export function columnDdl(c: ColumnSpec): string {

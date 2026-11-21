@@ -99,7 +99,53 @@ export function sqlTypeFor(field: FieldDef): string {
   }
 }
 
-const SYSTEM_NOT_NULL = new Set(["Id", "IsDeleted", "CreatedDate", "CreatedById", "LastModifiedDate", "LastModifiedById", "SystemModstamp"]);
+/** Archive orgs (Phase 17 D-11): a type that never rejects historical data. No lengths, no precision; Ids and references are text (15- or 18-character values are both kept as written; the loader normalises). */
+export function archiveSqlTypeFor(field: FieldDef): string {
+  switch (field.type) {
+    case "Checkbox":
+      return "boolean";
+    case "Number":
+    case "Currency":
+    case "Percent":
+      return "numeric";
+    case "Date":
+      return "date";
+    case "DateTime":
+      return "timestamptz";
+    case "Time":
+      return "time";
+    case "Base64":
+      return "bytea";
+    case "Id":
+    case "Lookup":
+    case "MasterDetail":
+    case "MetadataRelationship":
+    case "AutoNumber":
+    case "Text":
+    case "TextArea":
+    case "LongTextArea":
+    case "Html":
+    case "Email":
+    case "Phone":
+    case "Url":
+    case "Picklist":
+    case "MultiselectPicklist":
+    case "EncryptedText":
+      return "text";
+    case "Address":
+    case "Name":
+    case "Location":
+      throw new Error(`${field.name}: compound fields have no column`);
+  }
+}
+
+/** Archive orgs: no NOT NULL and no defaults (D-11); the primary key on Id is the only constraint (createTableSql). */
+export function archiveColumnFor(field: FieldDef): ColumnSpec | undefined {
+  if (isVirtual(field)) return undefined;
+  return { name: columnName(field), sqlType: archiveSqlTypeFor(field), notNull: false };
+}
+
+const SYSTEM_NOT_NULL =new Set(["Id", "IsDeleted", "CreatedDate", "CreatedById", "LastModifiedDate", "LastModifiedById", "SystemModstamp"]);
 
 /**
  * Lookups the engine always fills, so storage can say what describe says (Phase 15 D-01). Deliberately a short list:

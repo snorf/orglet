@@ -5,6 +5,8 @@ export type { Pool, PoolClient, Queryable } from "./db.js";
 export {
   DEFAULT_ORG_SCHEMA,
   INTERNAL_SCHEMA,
+  archiveColumnFor,
+  archiveSqlTypeFor,
   columnFor,
   columnName,
   identifier,
@@ -17,7 +19,7 @@ export {
 } from "./columns.js";
 export type { ColumnSpec } from "./columns.js";
 export { planSchema, planTable } from "./ddl.js";
-export type { TablePlan, ForeignKeySpec, IndexSpec } from "./ddl.js";
+export type { TablePlan, ForeignKeySpec, IndexSpec, PlanOptions } from "./ddl.js";
 export { isWidening, migrate } from "./migrate.js";
 export type { MigrateOptions, MigrateResult } from "./migrate.js";
 export { isFormulaRollup, rollupBackfillSql, rollupDepth, rollupSelectSql } from "./rollup.js";
