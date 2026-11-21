@@ -1,0 +1,121 @@
+/**
+ * The org mode (live or archive, D-13) is a persisted row beside, never inside, the org schema, so `up` can read it before any
+ * mode-dependent step and no flag can start an archive org writable. Absence of a row means live. Lives in _orglet next to
+ * key_prefixes; orglet reset deletes the org's row explicitly.
+ */
+import { INTERNAL_SCHEMA, quote } from "./columns.js";
+import { withTransaction, type Pool, type Queryable } from "./db.js";
+import { ensureInternalSchema } from "./internal.js";
+
+export type OrgModeName = "live" | "archive";
+
+/** Where an archive org's file bytes live (Phase 17 D-21). Never credentials. Phase 18 adds an S3 kind. */
+export interface BlobStoreConfig {
+  kind: "fs";
+  /** Absolute directory. */
+  root: string;
+  /** Key prefix below root, e.g. `OrgId=00D.../Period=0`. */
+  prefix?: string;
+}
+
+export interface OrgMode {
+  mode: OrgModeName;
+  /** Salesforce datetime form `YYYY-MM-DDTHH:MM:SS.mmm+0000`. */
+  asOf?: string;
+  /** Free text chosen by whoever created the archive; shown unauthenticated by /orglet/status. */
+  source?: string;
+  /** Set last by the loader (Phase 18); absent means the archive is not (completely) loaded. */
+  loadedAt?: string;
+  blobStore?: BlobStoreConfig;
+}
+
+export const LIVE_MODE: OrgMode = { mode: "live" };
+
+/** D-15: the one identity every archive login gets. It has no row in the User table and never will (no stubs, D-09). */
+export const ARCHIVE_READER = {
+  userId: "005000000000000AAA",
+  profileId: "00e000000000000AAA",
+  username: "archive.viewer@orglet.invalid",
+  email: "archive.viewer@orglet.invalid",
+  firstName: "Archive",
+  lastName: "Viewer",
+} as const;
+
+/** Organization Id for an archive whose backup holds no Organization row. */
+export const ARCHIVE_FALLBACK_ORG_ID = "00D000000000000EAA";
+
+const TABLE = `${quote(INTERNAL_SCHEMA)}.${quote("org_mode")}`;
+const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS ${TABLE} (
+  org_schema text        PRIMARY KEY,
+  mode       text        NOT NULL CHECK (mode IN ('live', 'archive')),
+  as_of      timestamptz,
+  source     text,
+  loaded_at  timestamptz,
+  blob_store jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+)`;
+const SF_TS = `'YYYY-MM-DD"T"HH24:MI:SS.MS"+0000"'`;
+
+export async function ensureOrgModeTable(pool: Pool): Promise<void> {
+  await withTransaction(pool, async (client) => {
+    await ensureInternalSchema(client);
+    await client.query(CREATE_TABLE);
+  });
+}
+
+async function tableExists(db: Queryable): Promise<boolean> {
+  const exists = await db.query<{ t: string | null }>("SELECT to_regclass($1)::text AS t", [`${INTERNAL_SCHEMA}.org_mode`]);
+  return exists.rows[0] !== undefined && exists.rows[0].t !== null;
+}
+
+function parseBlobStore(value: unknown): BlobStoreConfig | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const v = value as Record<string, unknown>;
+  if (v.kind !== "fs" || typeof v.root !== "string") return undefined;
+  if (v.prefix !== undefined && typeof v.prefix !== "string") return undefined;
+  return typeof v.prefix === "string" ? { kind: "fs", root: v.root, prefix: v.prefix } : { kind: "fs", root: v.root };
+}
+
+/** The org's mode; `{ mode: "live" }` when there is no row or no table. Never creates the table. */
+export async function readOrgMode(db: Queryable, orgSchema: string): Promise<OrgMode> {
+  if (!(await tableExists(db))) return { ...LIVE_MODE };
+  const res = await db.query<{ mode: OrgModeName; as_of: string | null; source: string | null; loaded_at: string | null; blob_store: unknown }>(
+    `SELECT mode, to_char(as_of AT TIME ZONE 'UTC', ${SF_TS}) AS as_of, source, to_char(loaded_at AT TIME ZONE 'UTC', ${SF_TS}) AS loaded_at, blob_store FROM ${TABLE} WHERE org_schema = $1`,
+    [orgSchema],
+  );
+  const row = res.rows[0];
+  if (!row) return { ...LIVE_MODE };
+  const out: OrgMode = { mode: row.mode };
+  if (row.as_of !== null) out.asOf = row.as_of;
+  if (row.source !== null) out.source = row.source;
+  if (row.loaded_at !== null) out.loadedAt = row.loaded_at;
+  const blobStore = parseBlobStore(row.blob_store);
+  if (blobStore) out.blobStore = blobStore;
+  return out;
+}
+
+/** Create or replace the org's mode row (one row per org_schema). */
+export async function writeOrgMode(pool: Pool, orgSchema: string, mode: OrgMode): Promise<void> {
+  await withTransaction(pool, async (client) => {
+    await ensureInternalSchema(client);
+    await client.query(CREATE_TABLE);
+    await client.query(
+      `INSERT INTO ${TABLE} (org_schema, mode, as_of, source, loaded_at, blob_store) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (org_schema) DO UPDATE SET mode = EXCLUDED.mode, as_of = EXCLUDED.as_of, source = EXCLUDED.source, loaded_at = EXCLUDED.loaded_at, blob_store = EXCLUDED.blob_store`,
+      [orgSchema, mode.mode, mode.asOf ?? null, mode.source ?? null, mode.loadedAt ?? null, mode.blobStore ? JSON.stringify(mode.blobStore) : null],
+    );
+  });
+}
+
+/** Stamp an archive org as completely loaded; no-op for a live org or a missing row. */
+export async function markArchiveLoaded(db: Queryable, orgSchema: string, loadedAt: string): Promise<void> {
+  if (!(await tableExists(db))) return;
+  await db.query(`UPDATE ${TABLE} SET loaded_at = $2 WHERE org_schema = $1 AND mode = 'archive'`, [orgSchema, loadedAt]);
+}
+
+/** Remove one org's row (orglet reset); 0 on a database without the table. */
+export async function dropOrgMode(db: Queryable, orgSchema: string): Promise<number> {
+  if (!(await tableExists(db))) return 0;
+  const res = await db.query(`DELETE FROM ${TABLE} WHERE org_schema = $1`, [orgSchema]);
+  return res.rowCount ?? 0;
+}
