@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.2
 milestone_name: archive mode
 status: executing
-stopped_at: Completed 17-01-PLAN.md
-last_updated: "2026-11-21T15:30:51.001Z"
+stopped_at: Completed 17-06-PLAN.md
+last_updated: "2026-11-21T15:38:30.783Z"
 last_activity: 2026-11-21
 progress:
   total_phases: 11
   completed_phases: 2
   total_plans: 26
-  completed_plans: 18
+  completed_plans: 19
   percent: 29
 ---
 
@@ -29,7 +29,7 @@ rather than faked.
 
 Milestone: v1.2 "archive mode" (previous: v1.1 shipped 2026-11-01, archive in milestones/)
 Phase: 17 (archive-mode-read-only) — EXECUTING
-Plan: 3 of 10
+Plan: 4 of 10
 Status: Ready to execute
 Last activity: 2026-11-21
 
@@ -167,6 +167,7 @@ Progress: [███░░░░░░░] 29% (v1.2: 2 of 7 phases)
 | Phase 16 P06 | 15min | 2 tasks | 1 files |
 | Phase 17 P02 | 15min | 1 tasks | 4 files |
 | Phase 17 P01 | 12min | 2 tasks | 8 files |
+| Phase 17 P06 | 15min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -186,6 +187,7 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 - [Phase 16]: Fixture CSV names are synthetic 750 Ids; BigTable__c LIMIT 8 forces two CSVs per period
 - [Phase 17]: Read-only refusal: one constant INSERT_UPDATE_DELETE_NOT_ALLOWED_DURING_MAINTENANCE, HTTP 403, engine mode 'archive' mutually exclusive with importMode
 - [Phase 17]: Frozen storage is FieldDef.frozen + isComputed; org mode in _orglet.org_mode; archive fallback org Id 00D000000000000EAA (checksum corrected)
+- [Phase 17]: Reset confirmation flag is --confirm-archive-reset; check reads org mode best-effort with a 2s cap
 
 ### Pending Todos
 
@@ -210,6 +212,6 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 
 ## Session Continuity
 
-Last session: 2026-11-21T15:30:50.997Z
-Stopped at: Completed 17-01-PLAN.md
+Last session: 2026-11-21T15:38:30.778Z
+Stopped at: Completed 17-06-PLAN.md
 Resume file: None
