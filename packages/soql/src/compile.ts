@@ -3,7 +3,7 @@
  * rows back into Salesforce records (nested parents, child subquery arrays, aggregates).
  */
 import { parseQuery, type FieldType, type Query, type Subquery, type WhereClause, type Condition, type ConditionWithValueQuery, type OrderByClause, type GroupByClause, type HavingClause, type FunctionExp } from "@jetstreamapp/soql-parser-js";
-import { definitionTarget, hasSoftDelete, type FieldDef, type OrgSchema, type SObjectDef } from "@orglet/metadata";
+import { definitionTarget, hasSoftDelete, isComputed, type FieldDef, type OrgSchema, type SObjectDef } from "@orglet/metadata";
 import { columnName, quote, tableName } from "@orglet/schema";
 import { dateLiteralRange, dateNLiteralRange, toIsoDate, type DateRange } from "./dates.js";
 import { SoqlError, contentDocumentLinkFilter, definitionRelationshipOnly, invalidField, invalidRelationship, invalidType, malformed, unsupported } from "./errors.js";
@@ -233,7 +233,7 @@ class Compiler {
       .filter((t) => !entry.userOnly || t.obj.name === "User")
       .flatMap((t) => {
         const f = this.options.schema.getField(t.obj.name, entry.name);
-        return f && f.formula === undefined ? [{ t, f }] : [];
+        return f && !isComputed(f) ? [{ t, f }] : [];
       });
     const sql = this.coalesce(contributors.map(({ t, f }) => this.expr(t.alias, t.obj, f)));
     return { field: contributors[0]?.f ?? pseudoField(entry.name), obj: first.obj, alias: first.alias, sql };
@@ -241,7 +241,8 @@ class Compiler {
 
   /** SQL expression reading `field` from table alias `alias`, including virtual fields. */
   private expr(alias: string, obj: SObjectDef, field: FieldDef): string {
-    if (field.formula !== undefined) throw unsupported("soql-formula", `formula field ${obj.name}.${field.name} cannot be used in WHERE, ORDER BY or GROUP BY yet`);
+    // Phase 17 D-19: a frozen formula (archive org) is a stored column and takes the ordinary path below; live formulas are still computed after the query.
+    if (isComputed(field)) throw unsupported("soql-formula", `formula field ${obj.name}.${field.name} cannot be used in WHERE, ORDER BY or GROUP BY yet`);
     if (field.type === "Base64") throw new SoqlError("INVALID_FIELD", `\nfield '${field.name}' can not be filtered, sorted or grouped in a query call`);
     switch (field.type) {
       case "Name": {
@@ -347,7 +348,7 @@ class Compiler {
     shape.idAlias = idAlias;
 
     const addField = (target: SObjectShape, alias: string, obj: SObjectDef, field: FieldDef, labels?: Map<string, string>) => {
-      if (field.formula !== undefined) {
+      if (isComputed(field)) {
         if (target !== shape) throw unsupported("soql-formula", `formula field ${obj.name}.${field.name} on a parent relationship cannot be selected yet`);
         if (!target.computed.includes(field.name)) {
           target.computed.push(field.name);
