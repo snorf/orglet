@@ -366,6 +366,8 @@ describe("check with roll-ups over formula fields", () => {
   });
 });
 
+// Port 1 refuses at once, so check reports a deterministic "mode: unknown" on every machine and in CI.
+const NO_DB = "postgres://orglet:orglet@127.0.0.1:1/orglet";
 const NAMES = ["Foo__c", "Ext__c", "Support_Tier__mdt", "Tier_Group__mdt", "App_Config__c", "Region_List__c", "Ticket__c", "Welcome_Message", "Retired_Type", "F__c"];
 const cascadeProject = () =>
   project({
@@ -379,13 +381,39 @@ describe("check report", () => {
   // A baseline regeneration legitimately changes the census and the info line: update the files with
   // `pnpm vitest run packages/cli/src/main.test.ts -u` as a reviewed step. CI runs without -u, so drift fails.
   it("prints a stable census, verdict and area table for examples/acme", async () => {
-    expect(await main(["check", "--project", ACME])).toBe(0);
+    expect(await main(["check", "--project", ACME, "--db", NO_DB])).toBe(0);
     await expect(logs.join("\n") + "\n").toMatchFileSnapshot("./__snapshots__/check-acme.txt");
   });
 
   it("the acme summary is a stable prefix-free count report", async () => {
-    expect(await main(["check", "--summary", "--project", ACME])).toBe(0);
+    expect(await main(["check", "--summary", "--project", ACME, "--db", NO_DB])).toBe(0);
     await expect(logs.join("\n") + "\n").toMatchFileSnapshot("./__snapshots__/check-acme-summary.txt");
+  });
+
+  it("check prints the mode as unknown when no database is reachable, in text, summary and json", async () => {
+    expect(await main(["check", "--project", ACME, "--db", NO_DB])).toBe(0);
+    expect(logs[1]).toBe("mode: unknown (no database reachable)");
+    logs = [];
+    expect(await main(["check", "--summary", "--project", ACME, "--db", NO_DB])).toBe(0);
+    expect(logs[1]).toBe("mode: unknown (no database reachable)");
+    for (const flags of [["--json"], ["--json", "--summary"]]) {
+      logs = [];
+      expect(await main(["check", ...flags, "--project", ACME, "--db", NO_DB])).toBe(0);
+      expect(JSON.parse(logs[0]!) as { orgMode: unknown }).toHaveProperty("orgMode", null);
+    }
+  });
+
+  it("the mode line never counts as a warning under --strict", async () => {
+    const infoOnly = await project({ "objects/WorkOrder/fields/Foo__c.field-meta.xml": field("<fullName>Foo__c</fullName><type>Text</type><length>10</length>") });
+    try {
+      for (const flags of [[], ["--summary"], ["--json"]]) {
+        warns = [];
+        expect(await main(["check", "--strict", ...flags, "--project", infoOnly, "--db", NO_DB]), flags.join(" ")).toBe(0);
+        expect(warns.some((w) => w.includes("mode:"))).toBe(false);
+      }
+    } finally {
+      await rm(infoOnly, { recursive: true, force: true });
+    }
   });
 
   it("default check prints warning lines byte-identical to the loader, seed plan and formula registry, in that order", async () => {
@@ -462,7 +490,7 @@ describe("check report", () => {
 
   it("json with summary prints only census, verdict and areas", async () => {
     expect(await main(["check", "--json", "--summary", "--project", CMDT])).toBe(0);
-    expect(Object.keys(JSON.parse(logs[0]!) as object).sort()).toEqual(["areas", "census", "verdict", "version"]);
+    expect(Object.keys(JSON.parse(logs[0]!) as object).sort()).toEqual(["areas", "census", "orgMode", "verdict", "version"]);
     for (const n of NAMES) expect(logs[0]).not.toContain(n);
   });
 

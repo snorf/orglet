@@ -16,6 +16,8 @@ export const usingPglite = databaseUrlFromEnv() === undefined;
 
 export interface TestDb {
   pool: Pool;
+  /** Connection URL of this database, for code under test that opens its own pool (the CLI's --db). */
+  url: string;
   close: () => Promise<void>;
 }
 
@@ -76,7 +78,7 @@ export async function openTestDb(): Promise<TestDb> {
       await pool.end();
       throw new Error(`Postgres not reachable at ${url} (start it with \`pnpm db:up\`, or unset ORGLET_DATABASE_URL to use embedded pglite): ${String(err)}`);
     }
-    return { pool, close: () => pool.end() };
+    return { pool, url, close: () => pool.end() };
   }
   return openPgliteDb();
 }
@@ -91,9 +93,11 @@ export async function openPgliteDb(): Promise<TestDb> {
   const server = new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", maxConnections: 10 });
   installExtendedProtocolErrorFilter(server);
   await server.start();
-  const pool = createPool(`postgres://postgres:postgres@${server.getServerConn()}/postgres`);
+  const url = `postgres://postgres:postgres@${server.getServerConn()}/postgres`;
+  const pool = createPool(url);
   return {
     pool,
+    url,
     close: async () => {
       await pool.end();
       await server.stop();

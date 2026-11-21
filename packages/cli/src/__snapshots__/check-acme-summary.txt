@@ -1,4 +1,5 @@
 58 objects (4 custom, 54 standard), 3661 fields (24 custom, 3637 standard)
+mode: unknown (no database reachable)
 147 feature-gated standard fields included (nullable; present in an org only when the feature is enabled)
 verdict: clean (warnings: 0, informational: 39)
 areas:

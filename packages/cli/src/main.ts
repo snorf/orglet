@@ -8,9 +8,9 @@
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { readFile } from "node:fs/promises";
-import { loadOrgSchema } from "@orglet/metadata";
+import { freezeSchema, loadOrgSchema } from "@orglet/metadata";
 import { admitFormulaRollups } from "@orglet/formula";
-import { createPool, databaseUrlFromEnv, migrate, quote, DEFAULT_ORG_SCHEMA, KeyPrefixError, dropKeyPrefixes, dropRollupBackfills, parseKeyPrefixMapping, reconcileKeyPrefixes, type ReconcileKeyPrefixesResult } from "@orglet/schema";
+import { createPool, databaseUrlFromEnv, migrate, quote, DEFAULT_ORG_SCHEMA, KeyPrefixError, dropKeyPrefixes, dropRollupBackfills, parseKeyPrefixMapping, reconcileKeyPrefixes, readOrgMode, type OrgMode, type ReconcileKeyPrefixesResult } from "@orglet/schema";
 import { bootstrapOrg, customMetadataSummary, DmlEngine, FormulaRegistry, planCustomMetadataSeed, seedCustomMetadata } from "@orglet/engine";
 import { createApiServer, prepareBulk, dropBulkJobs, type AuthConfig } from "@orglet/api";
 import { buildCheckReport, formatAreas, formatCensus, formatGroups, formatVerdict, summariseCheckReport } from "./report.js";
@@ -74,9 +74,39 @@ function sourceSuffix(source: ReconcileKeyPrefixesResult["assignments"][number][
   }
 }
 
+/** D-20: check has no database of its own; the mode is read best-effort and capped, so a missing database never fails or slows check. */
+async function readModeBestEffort(db: string, orgSchema: string): Promise<OrgMode | undefined> {
+  const pool = createPool(db);
+  pool.on("error", () => {});
+  const timeout = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 2000).unref());
+  try {
+    return await Promise.race([readOrgMode(pool, orgSchema), timeout]);
+  } catch {
+    return undefined;
+  } finally {
+    void pool.end().catch(() => {});
+  }
+}
+
+/** Never prints the source description or a blob-store path: those are not for a report people share. */
+function modeLine(mode: OrgMode | undefined): string {
+  if (mode === undefined) return "mode: unknown (no database reachable)";
+  if (mode.mode === "live") return "mode: live";
+  const parts = [mode.asOf !== undefined ? `as of ${mode.asOf}` : "no as-of date"];
+  if (mode.loadedAt === undefined) parts.push("not loaded");
+  return `mode: archive (${parts.join(", ")})`;
+}
+
+function modeJson(mode: OrgMode | undefined): { mode: string; asOf: string | null; loaded: boolean } | null {
+  return mode === undefined ? null : { mode: mode.mode, asOf: mode.asOf ?? null, loaded: mode.mode === "live" || mode.loadedAt !== undefined };
+}
+
 async function check(c: Common, flags: { strict: boolean; summary: boolean; json: boolean }): Promise<number> {
   // Phase 13 D-07: roll-ups over formula fields are admitted here, after the build and before anything is planned.
-  const result = admitFormulaRollups(await loadOrgSchema(c.project ? { projectDir: c.project } : {}));
+  // Phase 17 D-14: an archive org keeps every roll-up as a frozen column; nothing is admitted or removed.
+  const build = await loadOrgSchema(c.project ? { projectDir: c.project } : {});
+  const mode = await readModeBestEffort(c.db, c.orgSchema);
+  const result = mode?.mode === "archive" ? freezeSchema(build) : admitFormulaRollups(build);
   const cmdt = planCustomMetadataSeed(result.schema, result.customMetadata);
   const registry = new FormulaRegistry(result.schema, cmdt);
   // D-05: seed-plan warnings count under --strict like every other warning.
@@ -91,10 +121,12 @@ async function check(c: Common, flags: { strict: boolean; summary: boolean; json
   // The warning strings are the single source of the exit code, never the report.
   const exit = flags.strict && warnings.length > 0 ? 1 : 0;
   if (flags.json) {
-    console.log(JSON.stringify(flags.summary ? summariseCheckReport(report) : report, null, 2));
+    const out = flags.summary ? summariseCheckReport(report) : report;
+    console.log(JSON.stringify({ ...out, orgMode: modeJson(mode) }, null, 2));
     return exit;
   }
   log(c, formatCensus(report));
+  log(c, modeLine(mode));
   // D-10: the featureGated tag is visible here and in the baseline JSON, never as a describe key.
   const gated = report.census.featureGatedFields;
   if (gated > 0) log(c, `${gated} feature-gated standard fields included (nullable; present in an org only when the feature is enabled)`);
