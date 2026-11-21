@@ -135,11 +135,13 @@ export interface FieldDef {
   relationshipOrder?: number;
   reparentable?: boolean;
   picklist?: PicklistDef;
-  /** Formula source. When set the field is calculated and never stored; `type` is the return type. */
+  /** Formula source. When set the field is calculated (no column) unless frozen; `type` is the return type. */
   formula?: string;
   formulaTreatBlanksAs?: FormulaBlankTreatment;
   /** Roll-up summary: a stored, read-only column the engine recomputes on child DML. `type` is the resolved result type. */
   rollup?: RollupDef;
+  /** Archive orgs only (Phase 17 D-19): the formula or roll-up value is a stored column of backed-up data, never computed. `formula`/`rollup` stay so describe still says calculated. */
+  frozen?: true;
   /** Formula-syntax default value expression from metadata (`<defaultValue>`). */
   defaultValue?: string;
   /** AutoNumber display format, e.g. `A-{0000}`. */

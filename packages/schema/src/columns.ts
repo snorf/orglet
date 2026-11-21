@@ -4,7 +4,7 @@
  * every stored field is a column named after its lower-cased API name.
  */
 import { createHash } from "node:crypto";
-import { definitionTarget, type FieldDef, type SObjectDef } from "@orglet/metadata";
+import { definitionTarget, isComputed, type FieldDef, type SObjectDef } from "@orglet/metadata";
 
 export const DEFAULT_ORG_SCHEMA = "org";
 export const INTERNAL_SCHEMA = "_orglet";
@@ -40,9 +40,9 @@ export interface ColumnSpec {
   default?: string;
 }
 
-/** True when the field has no column: formulas and compound fields are computed at read time. */
+/** True when the field has no column: live formulas and compound fields are computed at read time. Frozen formulas (archive orgs) are stored. */
 export function isVirtual(field: FieldDef): boolean {
-  return field.formula !== undefined || field.type === "Address" || field.type === "Name" || field.type === "Location";
+  return isComputed(field) || field.type === "Address" || field.type === "Name" || field.type === "Location";
 }
 
 /** A blob column exists in the table but is read and written only through the engine's BlobStore, never through a select list. */

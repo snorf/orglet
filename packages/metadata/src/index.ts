@@ -7,6 +7,7 @@ export type { Baseline, BuildResult } from "./build.js";
 export { formatDiagnostic, pushDiagnostic } from "./diagnostics.js";
 export type { Diagnostic, SkippedItem, FormulaFailure, DiagnosticSink, InfoDiagnostic } from "./diagnostics.js";
 export { OrgSchemaImpl, definitionTarget, hasSoftDelete } from "./schema.js";
+export { freezeSchema, isComputed } from "./frozen.js";
 
 import { readSourceProject } from "./sfdx.js";
 import { loadBaseline, buildOrgSchema, type BuildResult } from "./build.js";
