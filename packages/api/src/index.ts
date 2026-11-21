@@ -6,3 +6,5 @@ export type { AuthConfig, LoginResult } from "./auth.js";
 export { globalDescribe, objectDescribe, basicInfo, describeField } from "./describe.js";
 export { ensureBulkSchema, prepareBulk, dropBulkJobs } from "./bulk/schema.js";
 export type { PrepareBulkResult } from "./bulk/schema.js";
+export { ROUTE_CLASSES, registeredRoutes, routeKey } from "./readonly.js";
+export type { RouteClass } from "./readonly.js";
