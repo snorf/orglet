@@ -1,14 +1,17 @@
 import type { FastifyInstance } from "fastify";
+import type { FastifyReply } from "fastify";
+import { readOnlyArchive } from "@orglet/engine";
 import { asString, type RecordData } from "@orglet/formula";
 import { baseUrl, type ApiContext } from "../server.js";
+import { SOAP_WRITE_OPERATIONS, soapOperation } from "../readonly.js";
 
 const xmlEscape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-function soapFault(code: string, message: string): string {
+function soapFault(code: string, message: string, detail: "LoginFault" | "UnexpectedErrorFault" = "LoginFault"): string {
   return (
     `<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sf="urn:fault.partner.soap.sforce.com" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">` +
     `<soapenv:Body><soapenv:Fault><faultcode>sf:${code}</faultcode><faultstring>${code}: ${xmlEscape(message)}</faultstring>` +
-    `<detail><sf:LoginFault xsi:type="sf:LoginFault"><sf:exceptionCode>${code}</sf:exceptionCode><sf:exceptionMessage>${xmlEscape(message)}</sf:exceptionMessage></sf:LoginFault></detail>` +
+    `<detail><sf:${detail} xsi:type="sf:${detail}"><sf:exceptionCode>${code}</sf:exceptionCode><sf:exceptionMessage>${xmlEscape(message)}</sf:exceptionMessage></sf:${detail}></detail>` +
     `</soapenv:Fault></soapenv:Body></soapenv:Envelope>`
   );
 }
@@ -19,9 +22,18 @@ function tag(xml: string, name: string): string | undefined {
 }
 
 export function registerLoginRoutes(app: FastifyInstance, ctx: ApiContext): void {
+  // D-04: SOAP write operations in an archive org. A-3: HTTP 403 per the phase success criterion; SOAP 1.1 would conventionally use 500.
+  const refuseSoapWrite = (xml: string, reply: FastifyReply): FastifyReply | undefined => {
+    if (ctx.orgMode.mode !== "archive" || !SOAP_WRITE_OPERATIONS.has(soapOperation(xml) ?? "")) return undefined;
+    const err = readOnlyArchive(ctx.orgMode.asOf);
+    return reply.code(err.httpStatus).type("text/xml;charset=UTF-8").send(soapFault(err.statusCode, err.message, "UnexpectedErrorFault"));
+  };
+
   // SOAP login used by simple-salesforce and jsforce's default Connection.login().
   app.post<{ Params: { version: string } }>("/services/Soap/:api/:version", async (req, reply) => {
     const xml = typeof req.body === "string" ? req.body : "";
+    const refused = refuseSoapWrite(xml, reply);
+    if (refused) return refused;
     const username = tag(xml, "username") ?? "";
     const password = tag(xml, "password") ?? "";
     const login = await ctx.sessions.login(username, password);
@@ -46,6 +58,17 @@ export function registerLoginRoutes(app: FastifyInstance, ctx: ApiContext): void
       `</result></loginResponse></soapenv:Body></soapenv:Envelope>`;
     return reply.code(200).type("text/xml;charset=UTF-8").send(body);
   });
+
+  // A-4: the serverUrl the login advertises. A live org has no such route and answers the JSON 404, so it is registered for archive orgs
+  // only; every body other than a write operation gets the same not-found answer a live org gives.
+  if (ctx.orgMode.mode === "archive") {
+    app.post("/services/Soap/:api/:version/:orgId", async (req, reply) => {
+      const xml = typeof req.body === "string" ? req.body : "";
+      const refused = refuseSoapWrite(xml, reply);
+      if (refused) return refused;
+      return reply.callNotFound();
+    });
+  }
 
   // OAuth 2.0 token endpoint: password, refresh_token and client_credentials grants.
   app.post("/services/oauth2/token", async (req, reply) => {

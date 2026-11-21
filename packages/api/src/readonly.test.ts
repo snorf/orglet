@@ -105,7 +105,7 @@ describe("route classification", () => {
         .map((r) => routeKey(r.method, r.url));
     const archiveKeys = keys(archive);
     for (const k of archiveKeys) expect(ROUTE_CLASSES.has(k), `unclassified route: ${k}`).toBe(true);
-    for (const k of [...ROUTE_CLASSES.keys()].filter((k) => k !== ARCHIVE_ONLY)) expect(archiveKeys, `stale classification: ${k}`).toContain(k);
+    for (const k of ROUTE_CLASSES.keys()) expect(archiveKeys, `stale classification: ${k}`).toContain(k);
     // The live server registers every key except the archive-only SOAP route.
     expect(keys(live).sort()).toEqual([...ROUTE_CLASSES.keys()].filter((k) => k !== ARCHIVE_ONLY).sort());
   });
