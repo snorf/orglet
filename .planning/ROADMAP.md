@@ -107,7 +107,17 @@ Plans:
   2. In an archive org, REST insert/update/upsert/delete/undelete, each composite subrequest, Bulk 2.0 ingest job creation, SOAP and `emptyRecycleBin` all answer one real Salesforce status code with HTTP 403, while query, queryAll, describe, limits and Bulk 2.0 query keep working; jsforce and simple-salesforce surface the code without retrying (a table-driven test covers every non-GET route)
   3. `up` on an archive org writes no data (no bootstrap rows, `__mdt` sync, roll-up backfill or formula roll-up admission) and a second `up` leaves every table's row count unchanged; login works with a synthetic admin session
   4. Formula and roll-up fields are stored columns of backed-up values, selectable, filterable and orderable in SOQL, never recomputed, with describe still `calculated: true`; the next `up` reports no `schema-drop` or `schema-narrow` for them
-**Plans**: TBD
+**Plans**: 10 plans
+- [ ] 17-01-PLAN.md — FieldDef.frozen + isComputed + freezeSchema, frozen-aware isVirtual, _orglet.org_mode table and ARCHIVE_READER
+- [ ] 17-02-PLAN.md — READ_ONLY_STATUS_CODE + readOnlyArchive (403) and the DmlEngine archive guard (refuse first, no importMode)
+- [ ] 17-03-PLAN.md — Archive DDL planner (no FK/NOT NULL/unique/limits) and migrate archive option (additive only, no backfill)
+- [ ] 17-04-PLAN.md — isComputed at every read-path formula site, registries skip frozen fields, formula-site audit gate
+- [ ] 17-05-PLAN.md — Route classification table + fail-closed archive hook (D-06 test) and SOAP write-operation faults
+- [ ] 17-06-PLAN.md — orglet check shows mode/as-of (text, summary, JSON); reset needs --confirm-archive-reset
+- [ ] 17-07-PLAN.md — Synthetic archive reader session, unauthenticated /orglet/status, UI mode indicator
+- [ ] 17-08-PLAN.md — @orglet/archive createArchiveOrg, readArchiveIdentity, cmdt drift, FsBlobStore, shared test helper
+- [ ] 17-09-PLAN.md — orglet up reads the mode first: archive branch, "load, up, up" row-count test, end-to-end archive app
+- [ ] 17-10-PLAN.md — archive-readonly conformance leg (jsforce + simple-salesforce, no retry) and README archive section
 **Notes**: Discuss-phase decisions: the read-only status code and whether it carries the `UNSUPPORTED:` marker (D1, owns ARCH-02); the foreign-key policy of archive-mode DDL (D2, shapes the tables the loader writes); frozen-storage naming (`frozen` flag versus storage enum). Audit every `formula !== undefined` site.
 
 ### Phase 18: Archive Loader
