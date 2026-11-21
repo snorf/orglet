@@ -172,6 +172,8 @@ export interface CustomMetadataSeedOptions {
   orgSchema: string;
   /** Bootstrap admin; CreatedById/LastModifiedById (D-16). */
   userId: string;
+  /** Phase 17 D-17: count what a sync would change without writing (archive orgs never resync __mdt). */
+  dryRun?: boolean;
 }
 
 export interface CustomMetadataSeedResult {
@@ -191,7 +193,7 @@ function same(a: unknown, b: unknown): boolean {
 
 /**
  * Full sync, one transaction (D-03). Runs on every `orglet up`, `--import` included: it is direct SQL,
- * so the import-mode replica role never applies.
+ * so the import-mode replica role never applies. With `dryRun` nothing is written and the counts are what a real run would report.
  */
 export async function seedCustomMetadata(pool: Pool, schema: OrgSchema, plan: CustomMetadataPlan, options: CustomMetadataSeedOptions): Promise<CustomMetadataSeedResult> {
   const store = new Store(schema, options.orgSchema);
@@ -210,7 +212,7 @@ export async function seedCustomMetadata(pool: Pool, schema: OrgSchema, plan: Cu
       for (const row of rows) {
         const current = existing.get(row.id);
         if (!current) {
-          await store.insert(client, obj, { ...row.values, Id: row.id, CreatedDate: now, CreatedById: userId, LastModifiedDate: now, LastModifiedById: userId, SystemModstamp: now });
+          if (!options.dryRun) await store.insert(client, obj, { ...row.values, Id: row.id, CreatedDate: now, CreatedById: userId, LastModifiedDate: now, LastModifiedById: userId, SystemModstamp: now });
           added++;
           continue;
         }
@@ -218,7 +220,7 @@ export async function seedCustomMetadata(pool: Pool, schema: OrgSchema, plan: Cu
         for (const [k, v] of Object.entries(row.values)) if (!same(current[k], v)) changes[k] = v;
         // Stamps move only on a real change, so a second run is a no-op (Pitfall 7).
         if (Object.keys(changes).length > 0) {
-          await store.update(client, obj, row.id, { ...changes, LastModifiedDate: now, LastModifiedById: userId, SystemModstamp: now });
+          if (!options.dryRun) await store.update(client, obj, row.id, { ...changes, LastModifiedDate: now, LastModifiedById: userId, SystemModstamp: now });
           updated++;
         }
       }
@@ -226,8 +228,8 @@ export async function seedCustomMetadata(pool: Pool, schema: OrgSchema, plan: Cu
       const gone = [...existing.keys()].filter((id) => !planned.has(id));
       if (gone.length > 0) {
         // __mdt has no recycle bin, so a vanished record file is a hard delete (D-03).
-        const res = await client.query(`DELETE FROM ${store.table(obj)} WHERE ${quote("id")} = ANY($1)`, [gone]);
-        removed += res.rowCount ?? 0;
+        if (options.dryRun) removed += gone.length;
+        else removed += (await client.query(`DELETE FROM ${store.table(obj)} WHERE ${quote("id")} = ANY($1)`, [gone])).rowCount ?? 0;
       }
     }
     return { records: plan.records, types: plan.types.length, added, updated, removed };

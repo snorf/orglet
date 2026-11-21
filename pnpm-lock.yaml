@@ -221,13 +221,26 @@ importers:
         specifier: ^5.12.5
         version: 5.12.5
 
-  packages/archive: {}
+  packages/archive:
+    dependencies:
+      '@orglet/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@orglet/metadata':
+        specifier: workspace:*
+        version: link:../metadata
+      '@orglet/schema':
+        specifier: workspace:*
+        version: link:../schema
 
   packages/cli:
     dependencies:
       '@orglet/api':
         specifier: workspace:*
         version: link:../api
+      '@orglet/archive':
+        specifier: workspace:*
+        version: link:../archive
       '@orglet/engine':
         specifier: workspace:*
         version: link:../engine
