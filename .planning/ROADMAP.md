@@ -46,7 +46,7 @@ Goal: spin up orglet on an SFDX retrieve plus a Heimdall backup and browse the f
 
 - [x] **Phase 15: Files Model** - ContentDocument auto-create, versions, VersionData download, ContentDocumentLink, blob store interface (completed 2026-11-04)
 - [x] **Phase 16: Archive Fixture Generator** - deterministic Heimdall-shaped backup of `examples/acme` in `examples/acme-archive` (completed 2026-11-21)
-- [ ] **Phase 17: Archive Mode & Read-Only** - persisted org mode, write refusal, no-write `up`, frozen formula storage
+- [x] **Phase 17: Archive Mode & Read-Only** - persisted org mode, write refusal, no-write `up`, frozen formula storage (completed 2026-11-21)
 - [ ] **Phase 18: Archive Loader** - `orglet archive load` streams the backup into an empty archive org
 - [ ] **Phase 19: Erasure** - CLI-only hard delete with a ledger the loader respects
 - [ ] **Phase 20: Record Browsing UI** - search, record page, related lists, files, archive banner
@@ -117,7 +117,7 @@ Plans:
 - [x] 17-07-PLAN.md — Synthetic archive reader session, unauthenticated /orglet/status, UI mode indicator
 - [x] 17-08-PLAN.md — @orglet/archive createArchiveOrg, readArchiveIdentity, cmdt drift, FsBlobStore, shared test helper
 - [x] 17-09-PLAN.md — orglet up reads the mode first: archive branch, "load, up, up" row-count test, end-to-end archive app
-- [ ] 17-10-PLAN.md — archive-readonly conformance leg (jsforce + simple-salesforce, no retry) and README archive section
+- [x] 17-10-PLAN.md — archive-readonly conformance leg (jsforce + simple-salesforce, no retry) and README archive section
 **Notes**: Discuss-phase decisions: the read-only status code and whether it carries the `UNSUPPORTED:` marker (D1, owns ARCH-02); the foreign-key policy of archive-mode DDL (D2, shapes the tables the loader writes); frozen-storage naming (`frozen` flag versus storage enum). Audit every `formula !== undefined` site.
 
 ### Phase 18: Archive Loader
@@ -189,7 +189,7 @@ Plans:
 | 14. Check Report & Enterprise Acceptance | v1.1 | 12/12 | Complete    | 2026-10-31 |
 | 15. Files Model | v1.2 | 10/10 | Complete    | 2026-11-04 |
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
-| 17. Archive Mode & Read-Only | v1.2 | 9/10 | In Progress|  |
+| 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete   | 2026-11-21 |
 | 18. Archive Loader | v1.2 | 0/0 | Not started | - |
 | 19. Erasure | v1.2 | 0/0 | Not started | - |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
@@ -203,7 +203,7 @@ Unsequenced ideas captured for a later milestone. 999.1-999.7 (the gaps observed
 
 **Goal:** Load __e platform events as objects that accept POST /sobjects (publish) and describe correctly but store nothing queryable, with an optional change-event stream, as groundwork for EVT-01 (CDC/Platform Events to Kafka/SQS). Removes UNSUPPORTED:object-kind for __e.
 **Requirements:** TBD
-**Plans:** 9/10 plans executed
+**Plans:** 10/10 plans complete
 
 Plans:
 - [ ] TBD (promote with /gsd:review-backlog when ready)

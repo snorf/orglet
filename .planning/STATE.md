@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.2
 milestone_name: archive mode
-status: executing
-stopped_at: Completed 17-09-PLAN.md
-last_updated: "2026-11-21T15:56:49.490Z"
+status: verifying
+stopped_at: Completed 17-10-PLAN.md
+last_updated: "2026-11-21T16:03:14.370Z"
 last_activity: 2026-11-21
 progress:
   total_phases: 11
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 26
-  completed_plans: 25
+  completed_plans: 26
   percent: 29
 ---
 
@@ -30,7 +30,7 @@ rather than faked.
 Milestone: v1.2 "archive mode" (previous: v1.1 shipped 2026-11-01, archive in milestones/)
 Phase: 17 (archive-mode-read-only) — EXECUTING
 Plan: 10 of 10
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-11-21
 
 Progress: [███░░░░░░░] 29% (v1.2: 2 of 7 phases)
@@ -174,6 +174,7 @@ Progress: [███░░░░░░░] 29% (v1.2: 2 of 7 phases)
 | Phase 17 P08 | 20min | 3 tasks | 12 files |
 | Phase 17 P04 | 15min | 3 tasks | 6 files |
 | Phase 17 P09 | 40min | 3 tasks | 3 files |
+| Phase 17 P10 | 30min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -200,6 +201,7 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 - [Phase 17]: createArchiveOrg writes mode row first, refuses non-empty schemas, seeds __mdt with the reader Id; FsBlobStore invalid keys answer undefined (404 path)
 - [Phase 17]: Plan 04: formula/isVirtual sites gated by an ALLOWED line-count map in frozen-audit.test.ts; soql uses isComputed only
 - [Phase 17]: 17-09: unreachable database keeps the pre-archive output order (admission warnings, key-prefix file, two connection lines); mode is read right after connecting
+- [Phase 17]: 17-10: archive-readonly conformance leg proves both SDKs surface the read-only code with one request per refused call; prepare.mjs refuses empty ORG_SCHEMA
 
 ### Pending Todos
 
@@ -224,6 +226,6 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 
 ## Session Continuity
 
-Last session: 2026-11-21T15:56:49.485Z
-Stopped at: Completed 17-09-PLAN.md
+Last session: 2026-11-21T16:03:14.366Z
+Stopped at: Completed 17-10-PLAN.md
 Resume file: None

@@ -49,7 +49,7 @@ superseded by FILE-03..FILE-09 below; **FILE-02** stays deferred.
   persisted in `_orglet` by `archive load` and read by `up`; an archive org cannot be started writable
   and no flag overrides it. `orglet check`, `/services/data/vXX.X/limits` (or org info) and the UI show
   the mode and as-of date
-- [ ] **ARCH-02**: In archive mode every write is refused with one real Salesforce status code (chosen
+- [x] **ARCH-02**: In archive mode every write is refused with one real Salesforce status code (chosen
   in discuss-phase) and HTTP 403: REST sobjects insert/update/upsert/delete/undelete, composite (per
   subrequest), Bulk 2.0 ingest at job creation, SOAP, `emptyRecycleBin`. Reads work unchanged: query,
   queryAll, describe, limits, Bulk 2.0 query, `VersionData`. jsforce and simple-salesforce surface the
@@ -212,7 +212,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FILE-08 | Phase 15 | Complete |
 | FILE-09 | Phase 15 | Complete |
 | ARCH-01 | Phase 17 | Pending |
-| ARCH-02 | Phase 17 | Pending |
+| ARCH-02 | Phase 17 | Complete |
 | ARCH-03 | Phase 17 | Complete |
 | ARCH-04 | Phase 17 | Complete |
 | LOAD-01 | Phase 18 | Pending |
