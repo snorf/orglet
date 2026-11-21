@@ -9,3 +9,4 @@ export { indexDdl, renderIndexSql, INDEX_TABLES } from "./indexsql.js";
 export type { CsvFileRow, ObjectRow, BackupRunRow, BackupRunStatus, IndexRows } from "./indexsql.js";
 export { ArchiveOrgError, cmdtDriftWarning, createArchiveOrg, customMetadataDrift, readArchiveIdentity } from "./org.js";
 export type { ArchiveIdentity, CreateArchiveOrgOptions, CreateArchiveOrgResult } from "./org.js";
+export { FsBlobStore } from "./fsblobs.js";
