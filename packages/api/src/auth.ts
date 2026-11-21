@@ -2,9 +2,11 @@
  * Logins and bearer sessions. Users are rows in the User table; passwords come from the
  * configuration (or anything goes in permissive mode, the default for local development).
  * Security tokens appended to passwords are tolerated the way Salesforce clients send them.
+ * An archive org has no real logins: every session is the one synthetic reader (Phase 17 D-15).
  */
 import { randomBytes } from "node:crypto";
 import type { FieldDef } from "@orglet/metadata";
+import { ARCHIVE_READER, type OrgModeName } from "@orglet/schema";
 import type { DmlEngine, Session } from "@orglet/engine";
 import { asString, type RecordData } from "@orglet/formula";
 
@@ -21,6 +23,17 @@ export interface LoginResult {
   user: RecordData;
 }
 
+const ARCHIVE_USER: RecordData = {
+  Id: ARCHIVE_READER.userId,
+  Username: ARCHIVE_READER.username,
+  Email: ARCHIVE_READER.email,
+  FirstName: ARCHIVE_READER.firstName,
+  LastName: ARCHIVE_READER.lastName,
+  ProfileId: ARCHIVE_READER.profileId,
+  IsActive: true,
+};
+const archiveSession = (organizationId: string): Session => ({ userId: ARCHIVE_READER.userId, profileId: ARCHIVE_READER.profileId, organizationId });
+
 export class SessionStore {
   private readonly tokens = new Map<string, LoginResult>();
 
@@ -28,6 +41,7 @@ export class SessionStore {
     private readonly engine: DmlEngine,
     private readonly organizationId: string,
     private readonly config: AuthConfig,
+    private readonly mode: OrgModeName = "live",
   ) {}
 
   private passwordAccepted(username: string, given: string): boolean {
@@ -44,6 +58,8 @@ export class SessionStore {
 
   /** Issue a session for a username without a password check (client_credentials, CLI). */
   async loginAs(username: string): Promise<LoginResult | undefined> {
+    // Phase 17 D-15: an archive org has one synthetic reader with no User row; nobody can log in as a backed-up user, and no row is read or written.
+    if (this.mode === "archive") return this.issue(archiveSession(this.organizationId), ARCHIVE_USER);
     const userObj = this.engine.object("User");
     const usernameField = this.engine.schema.getField("User", "Username") as FieldDef;
     const client = await this.engine.pool.connect();

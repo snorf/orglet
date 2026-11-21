@@ -96,7 +96,7 @@ export function createApiServer(options: ApiOptions): FastifyInstance {
   if (orgMode.mode !== options.engine.mode) throw new Error(`createApiServer: org mode ${orgMode.mode} does not match the engine's ${options.engine.mode}`);
   const ctx: ApiContext = {
     engine: options.engine,
-    sessions: new SessionStore(options.engine, options.organizationId, options.auth ?? { mode: "permissive" }),
+    sessions: new SessionStore(options.engine, options.organizationId, options.auth ?? { mode: "permissive" }, orgMode.mode),
     organizationId: options.organizationId,
     recordTypeIds: options.recordTypeIds,
     defaultVersion: options.defaultVersion ?? "59.0",
