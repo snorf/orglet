@@ -1,5 +1,5 @@
 /**
- * orglet command line.
+ * orglet command line. An archive org (Phase 17) is read from _orglet.org_mode; up never writes its data.
  *
  *   orglet up [--project <dir>] [--port 8080] [--db <url>] [--org-schema org] [--force] [--permissive|--users user:pass,...] [--key-prefixes <file>]
  *   orglet reset [--db <url>] [--org-schema org] [--drop-prefixes] [--confirm-archive-reset]
@@ -8,11 +8,12 @@
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { readFile } from "node:fs/promises";
-import { freezeSchema, loadOrgSchema } from "@orglet/metadata";
+import { freezeSchema, loadOrgSchema, type OrgSchema } from "@orglet/metadata";
 import { admitFormulaRollups } from "@orglet/formula";
-import { createPool, databaseUrlFromEnv, migrate, quote, DEFAULT_ORG_SCHEMA, KeyPrefixError, dropKeyPrefixes, dropRollupBackfills, parseKeyPrefixMapping, reconcileKeyPrefixes, readOrgMode, dropOrgMode, type OrgMode, type ReconcileKeyPrefixesResult } from "@orglet/schema";
+import { createPool, databaseUrlFromEnv, migrate, quote, DEFAULT_ORG_SCHEMA, KeyPrefixError, dropKeyPrefixes, dropRollupBackfills, parseKeyPrefixMapping, reconcileKeyPrefixes, readOrgMode, dropOrgMode, ARCHIVE_READER, type OrgMode, type Pool, type ReconcileKeyPrefixesResult } from "@orglet/schema";
 import { bootstrapOrg, customMetadataSummary, DmlEngine, FormulaRegistry, planCustomMetadataSeed, seedCustomMetadata } from "@orglet/engine";
-import { createApiServer, prepareBulk, dropBulkJobs, type AuthConfig } from "@orglet/api";
+import { createApiServer, prepareBulk, dropBulkJobs, type ApiOptions, type AuthConfig } from "@orglet/api";
+import { cmdtDriftWarning, customMetadataDrift, FsBlobStore, readArchiveIdentity } from "@orglet/archive";
 import { buildCheckReport, formatAreas, formatCensus, formatGroups, formatVerdict, summariseCheckReport } from "./report.js";
 
 const USAGE = `orglet - a self-hosted, Salesforce-compatible org
@@ -42,11 +43,30 @@ Options:
   --quiet       Only print errors
 `;
 
-interface Common {
+export interface Common {
   db: string;
   orgSchema: string;
   project?: string;
   quiet: boolean;
+}
+
+export interface UpOptions {
+  force: boolean;
+  auth: AuthConfig;
+  importMode: boolean;
+  keyPrefixesFile: string | undefined;
+  /** Tests capture request logs; default !quiet. */
+  logger?: ApiOptions["logger"];
+}
+
+export interface PreparedOrg {
+  app: ReturnType<typeof createApiServer>;
+  pool: Pool;
+  mode: OrgMode;
+  organizationId: string;
+  userLine: string;
+  objects: number;
+  customObjects: number;
 }
 
 function common(values: Record<string, string | boolean | undefined>): Common {
@@ -156,36 +176,62 @@ async function check(c: Common, flags: { strict: boolean; summary: boolean; json
   return exit;
 }
 
-async function up(c: Common, port: number, force: boolean, auth: AuthConfig, importMode: boolean, keyPrefixesFile: string | undefined): Promise<number> {
-  // Phase 13 D-06/D-07: a rejected formula roll-up is removed before warnings, prefixes and DDL, so it never gets a column.
-  const loaded = admitFormulaRollups(await loadOrgSchema(c.project ? { projectDir: c.project } : {}));
-  for (const w of loaded.warnings) console.warn(`warning: ${w}`);
-  let mapping: Record<string, string> | undefined;
-  if (keyPrefixesFile !== undefined) {
-    let raw: unknown;
-    try {
-      raw = JSON.parse(await readFile(keyPrefixesFile, "utf8"));
-    } catch (err) {
-      console.error(`error: cannot read --key-prefixes file ${keyPrefixesFile}: ${(err as Error).message}`);
-      console.error('expected a JSON object mapping custom-object API names to 3-character key prefixes, e.g. { "Project__c": "a0X" }');
-      return 1;
-    }
-    try {
-      mapping = parseKeyPrefixMapping(raw, loaded.schema);
-    } catch (err) {
-      if (!(err instanceof KeyPrefixError)) throw err;
-      console.error(`error: ${err.message}`);
-      console.error(KEY_PREFIX_HINT);
-      return 1;
-    }
+/** Parses --key-prefixes; the two error lines and exit code 1 are the same wherever it runs. */
+async function readKeyPrefixFile(file: string, schema: OrgSchema): Promise<Record<string, string> | number> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(await readFile(file, "utf8"));
+  } catch (err) {
+    console.error(`error: cannot read --key-prefixes file ${file}: ${(err as Error).message}`);
+    console.error('expected a JSON object mapping custom-object API names to 3-character key prefixes, e.g. { "Project__c": "a0X" }');
+    return 1;
   }
+  try {
+    return parseKeyPrefixMapping(raw, schema);
+  } catch (err) {
+    if (!(err instanceof KeyPrefixError)) throw err;
+    console.error(`error: ${err.message}`);
+    console.error(KEY_PREFIX_HINT);
+    return 1;
+  }
+}
+
+/** Every start-up step of `orglet up` except listen: testable in-process (Phase 17 row-count test). Returns an exit code on failure. */
+export async function prepareUp(c: Common, opts: UpOptions): Promise<PreparedOrg | number> {
+  const build = await loadOrgSchema(c.project ? { projectDir: c.project } : {});
   const pool = createPool(c.db);
   try {
     await pool.query("SELECT 1");
   } catch (err) {
+    // Without a database the mode is unknown; keep the pre-archive output order: admission warnings, key-prefix file, then the connection error.
+    void pool.end().catch(() => {});
+    const unreachable = admitFormulaRollups(build);
+    for (const w of unreachable.warnings) console.warn(`warning: ${w}`);
+    if (opts.keyPrefixesFile !== undefined) {
+      const parsed = await readKeyPrefixFile(opts.keyPrefixesFile, unreachable.schema);
+      if (typeof parsed === "number") return parsed;
+    }
     console.error(`cannot reach Postgres at ${c.db}: ${(err as Error).message}`);
     console.error("start one with: docker compose up -d postgres   (or pass --db)");
     return 1;
+  }
+  // Phase 17 D-13: the persisted mode is read before any mode-dependent step; no flag can change it.
+  const mode = await readOrgMode(pool, c.orgSchema);
+  const archive = mode.mode === "archive";
+  if (archive && opts.importMode) {
+    console.error(`error: schema "${c.orgSchema}" is an archive org; --import cannot be used on a read-only archive`);
+    void pool.end().catch(() => {});
+    return 1;
+  }
+  // Phase 13 D-06/D-07: a rejected formula roll-up is removed before warnings, prefixes and DDL, so it never gets a column.
+  // Phase 17 D-14: an archive org keeps every roll-up as a frozen column instead.
+  const loaded = archive ? freezeSchema(build) : admitFormulaRollups(build);
+  for (const w of loaded.warnings) console.warn(`warning: ${w}`);
+  let mapping: Record<string, string> | undefined;
+  if (opts.keyPrefixesFile !== undefined) {
+    const parsed = await readKeyPrefixFile(opts.keyPrefixesFile, loaded.schema);
+    if (typeof parsed === "number") return parsed;
+    mapping = parsed;
   }
   // Reconcile before migrate so a prefix conflict leaves nothing behind on a fresh database (D-04).
   let prefixes: ReconcileKeyPrefixesResult;
@@ -199,44 +245,93 @@ async function up(c: Common, port: number, force: boolean, auth: AuthConfig, imp
   }
   for (const w of prefixes.warnings) console.warn(`warning: ${w}`);
   for (const a of prefixes.assignments) log(c, `assigned key prefix ${a.keyPrefix} to ${a.objectName}${sourceSuffix(a.source)}`);
-  const migration = await migrate(pool, loaded.schema, { orgSchema: c.orgSchema, force });
+  const migration = await migrate(pool, loaded.schema, { orgSchema: c.orgSchema, force: opts.force, ...(archive ? { archive: true } : {}) });
   for (const w of migration.warnings) console.warn(`warning: ${w}`);
   const changes = migration.statements.filter((s) => /^(CREATE TABLE|ALTER TABLE .* (ADD|DROP|ALTER) COLUMN|DROP TABLE)/.test(s)).length;
   log(c, `schema "${c.orgSchema}": ${changes} change(s) applied`);
 
-  const boot = await bootstrapOrg(pool, loaded.schema, { orgSchema: c.orgSchema });
-  // Phase 11 (D-03, D-04): sync __mdt rows from the record files on every up, --import included; prefixes are final (reconciled) and the admin exists (audit fields).
-  const cmdt = planCustomMetadataSeed(loaded.schema, loaded.customMetadata);
-  for (const w of cmdt.warnings) console.warn(`warning: ${w}`);
-  log(c, customMetadataSummary(await seedCustomMetadata(pool, loaded.schema, cmdt, { orgSchema: c.orgSchema, userId: boot.session.userId })));
-  // Bulk jobs persist in _orglet: create the tables, fail jobs a previous run left mid-flight, drop expired ones (D-04).
-  const bulk = await prepareBulk(pool, c.orgSchema);
-  if (bulk.reconciled > 0) log(c, `bulk: marked ${bulk.reconciled} job(s) left in progress by a previous run as Failed`);
-  if (bulk.purged > 0) log(c, `bulk: purged ${bulk.purged} job(s) older than 7 days`);
-  const engine = new DmlEngine(pool, loaded.schema, { orgSchema: c.orgSchema, importMode, customMetadata: cmdt });
-  for (const w of engine.warnings) console.warn(`warning: ${w}`);
-  // Phase 13 D-10..D-13: roll-ups over formula fields are backfilled by the engine (migrate has no formula engine), once per
-  // column, recorded in _orglet.rollup_backfills; --import does not skip it. A failure stops startup before the server listens.
-  try {
-    const backfilled = await engine.backfillFormulaRollups();
-    if (backfilled.length > 0) log(c, `roll-up backfill: computed ${backfilled.length} formula roll-up field(s): ${backfilled.join(", ")}`);
-  } catch (err) {
-    console.error(`error: ${(err as Error).message}`);
-    return 1;
+  let engine: DmlEngine;
+  let organizationId: string;
+  let recordTypeIds: Map<string, string>;
+  let userLine: string;
+  const permissive = opts.auth.mode === "permissive" ? ", any password" : "";
+  if (mode.mode === "live") {
+    const boot = await bootstrapOrg(pool, loaded.schema, { orgSchema: c.orgSchema });
+    // Phase 11 (D-03, D-04): sync __mdt rows from the record files on every up, --import included; prefixes are final (reconciled) and the admin exists (audit fields).
+    const cmdt = planCustomMetadataSeed(loaded.schema, loaded.customMetadata);
+    for (const w of cmdt.warnings) console.warn(`warning: ${w}`);
+    log(c, customMetadataSummary(await seedCustomMetadata(pool, loaded.schema, cmdt, { orgSchema: c.orgSchema, userId: boot.session.userId })));
+    // Bulk jobs persist in _orglet: create the tables, fail jobs a previous run left mid-flight, drop expired ones (D-04).
+    const bulk = await prepareBulk(pool, c.orgSchema);
+    if (bulk.reconciled > 0) log(c, `bulk: marked ${bulk.reconciled} job(s) left in progress by a previous run as Failed`);
+    if (bulk.purged > 0) log(c, `bulk: purged ${bulk.purged} job(s) older than 7 days`);
+    engine = new DmlEngine(pool, loaded.schema, { orgSchema: c.orgSchema, importMode: opts.importMode, customMetadata: cmdt });
+    for (const w of engine.warnings) console.warn(`warning: ${w}`);
+    // Phase 13 D-10..D-13: roll-ups over formula fields are backfilled by the engine (migrate has no formula engine), once per
+    // column, recorded in _orglet.rollup_backfills; --import does not skip it. A failure stops startup before the server listens.
+    try {
+      const backfilled = await engine.backfillFormulaRollups();
+      if (backfilled.length > 0) log(c, `roll-up backfill: computed ${backfilled.length} formula roll-up field(s): ${backfilled.join(", ")}`);
+    } catch (err) {
+      console.error(`error: ${(err as Error).message}`);
+      return 1;
+    }
+    if (opts.importMode) console.warn("import mode: Ids and audit fields are accepted; lookups, validation rules and hooks are not enforced");
+    organizationId = boot.session.organizationId;
+    recordTypeIds = boot.recordTypeIds;
+    userLine = `admin@orglet.local (${boot.session.userId})${permissive}`;
+  } else {
+    // Phase 17: no bootstrap, no __mdt sync, no backfill; the data is whatever the loader put there.
+    log(c, "archive org: read-only; nothing is bootstrapped, synced or backfilled");
+    const identity = await readArchiveIdentity(pool, loaded.schema, c.orgSchema);
+    const cmdt = planCustomMetadataSeed(loaded.schema, loaded.customMetadata);
+    for (const w of cmdt.warnings) console.warn(`warning: ${w}`);
+    const drift = cmdtDriftWarning(await customMetadataDrift(pool, loaded.schema, cmdt, c.orgSchema));
+    if (drift) console.warn(`warning: ${drift}`);
+    log(c, "custom metadata: seeded when the archive was created; not synced in an archive org");
+    // D-14: Bulk job bookkeeping lives in _orglet, not in the archived data.
+    const bulk = await prepareBulk(pool, c.orgSchema);
+    if (bulk.reconciled > 0) log(c, `bulk: marked ${bulk.reconciled} job(s) left in progress by a previous run as Failed`);
+    if (bulk.purged > 0) log(c, `bulk: purged ${bulk.purged} job(s) older than 7 days`);
+    engine = new DmlEngine(pool, loaded.schema, {
+      orgSchema: c.orgSchema,
+      mode: "archive",
+      customMetadata: cmdt,
+      ...(mode.asOf !== undefined ? { asOf: mode.asOf } : {}),
+      ...(mode.blobStore ? { blobs: new FsBlobStore(mode.blobStore) } : {}),
+    });
+    for (const w of engine.warnings) console.warn(`warning: ${w}`);
+    organizationId = identity.organizationId;
+    recordTypeIds = identity.recordTypeIds;
+    userLine = `archive reader (${ARCHIVE_READER.userId}), read-only${permissive}`;
   }
-  if (importMode) console.warn("import mode: Ids and audit fields are accepted; lookups, validation rules and hooks are not enforced");
   engine.bus.subscribe((events) => {
     if (process.env["ORGLET_EVENTS"] === "stdout") for (const e of events) console.log(JSON.stringify({ event: "change", ...e }));
   });
 
-  const app = createApiServer({ engine, organizationId: boot.session.organizationId, recordTypeIds: boot.recordTypeIds, auth, logger: !c.quiet });
+  const app = createApiServer({ engine, organizationId, recordTypeIds, auth: opts.auth, logger: opts.logger ?? !c.quiet, orgMode: mode });
+  const objects = loaded.schema.list();
+  return { app, pool, mode, organizationId, userLine, objects: objects.length, customObjects: objects.filter((o) => o.custom).length };
+}
+
+function modeBannerLine(mode: OrgMode): string {
+  const parts = [mode.asOf !== undefined ? `as of ${mode.asOf}` : "no as-of date"];
+  if (mode.loadedAt === undefined) parts.push("not loaded");
+  return `archive (${parts.join(", ")})`;
+}
+
+async function up(c: Common, port: number, opts: UpOptions): Promise<number> {
+  const prepared = await prepareUp(c, opts);
+  if (typeof prepared === "number") return prepared;
+  const { app, pool, mode, organizationId } = prepared;
   await app.listen({ port, host: "0.0.0.0" });
   log(c, "");
   log(c, `orglet is up on http://localhost:${port}`);
-  log(c, `  organization ${boot.session.organizationId}`);
-  log(c, `  user         admin@orglet.local (${boot.session.userId})${auth.mode === "permissive" ? ", any password" : ""}`);
+  log(c, `  organization ${organizationId}`);
+  if (mode.mode === "archive") log(c, `  mode         ${modeBannerLine(mode)}`);
+  log(c, `  user         ${prepared.userLine}`);
   log(c, `  login        POST /services/Soap/u/59.0  or  POST /services/oauth2/token (grant_type=password)`);
-  log(c, `  objects      ${loaded.schema.list().length} (${loaded.schema.list().filter((o) => o.custom).length} custom)`);
+  log(c, `  objects      ${prepared.objects} (${prepared.customObjects} custom)`);
   const shutdown = async () => {
     await app.close();
     await pool.end();
@@ -309,7 +404,12 @@ export async function main(argv: string[]): Promise<number> {
       const auth: AuthConfig = values.users
         ? { mode: "list", users: values.users.split(",").map((pair) => ({ username: pair.split(":")[0] ?? "", password: pair.split(":").slice(1).join(":") })) }
         : { mode: "permissive" };
-      return up(c, port, values.force === true, auth, values.import === true, typeof values["key-prefixes"] === "string" ? resolve(values["key-prefixes"]) : undefined);
+      return up(c, port, {
+        force: values.force === true,
+        auth,
+        importMode: values.import === true,
+        keyPrefixesFile: typeof values["key-prefixes"] === "string" ? resolve(values["key-prefixes"]) : undefined,
+      });
     }
     case "check":
       return check(c, { strict: values.strict === true, summary: values.summary === true, json: values.json === true });
