@@ -189,7 +189,7 @@ Plans:
 | 14. Check Report & Enterprise Acceptance | v1.1 | 12/12 | Complete    | 2026-10-31 |
 | 15. Files Model | v1.2 | 10/10 | Complete    | 2026-11-04 |
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
-| 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete   | 2026-11-21 |
+| 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete    | 2026-11-21 |
 | 18. Archive Loader | v1.2 | 0/0 | Not started | - |
 | 19. Erasure | v1.2 | 0/0 | Not started | - |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |

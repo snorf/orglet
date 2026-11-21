@@ -49,6 +49,9 @@ superseded by FILE-03..FILE-09 below; **FILE-02** stays deferred.
   persisted in `_orglet` by `archive load` and read by `up`; an archive org cannot be started writable
   and no flag overrides it. `orglet check`, `/services/data/vXX.X/limits` (or org info) and the UI show
   the mode and as-of date
+  - Note (Phase 17, 2026-11-21): Phase 17 delivered persistence in `_orglet.org_mode` (written by
+    `createArchiveOrg`), read-by-`up`, no override, and mode/as-of in `orglet check`, `GET /orglet/status`
+    (D-20) and the UI. The box stays open until `archive load` (Phase 18, LOAD-*) is the writer.
 - [x] **ARCH-02**: In archive mode every write is refused with one real Salesforce status code (chosen
   in discuss-phase) and HTTP 403: REST sobjects insert/update/upsert/delete/undelete, composite (per
   subrequest), Bulk 2.0 ingest at job creation, SOAP, `emptyRecycleBin`. Reads work unchanged: query,

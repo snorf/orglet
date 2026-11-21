@@ -59,6 +59,19 @@ acceptance tests prove determinism (twice plus a faked 2031 clock), blob MD5 == 
 `index.sql` loads and joins against the CSVs; the dump also loaded on Postgres 16. Side fix: formula fields
 now keep their SELECT position in query results. 1 112 tests on pglite, 69 files.
 
+Phase 17 complete 2026-11-21 — archive mode and read-only: the org mode (`live` | `archive`, as-of, source)
+is persisted in `_orglet.org_mode` and read first by `orglet up`; an archive org refuses every write with
+`INSERT_UPDATE_DELETE_NOT_ALLOWED_DURING_MAINTENANCE` and HTTP 403 (an orglet choice, the HTTP status is not
+publicly documented) at two layers, a fail-closed route classification table in the API and a guard in
+`DmlEngine`; `up` on an archive org writes nothing (no bootstrap, `__mdt` sync or backfill) and logs in as a
+synthetic reader; formula and roll-up fields are frozen stored columns (`FieldDef.frozen`, `isComputed`),
+filterable and sortable in SOQL, in an archive DDL variant without FKs, NOT NULL, unique indexes or length
+limits; `@orglet/archive` gained `createArchiveOrg` and a read-only filesystem blob store; `orglet check`,
+`GET /orglet/status` and the built-in page show the mode; `orglet reset` needs `--confirm-archive-reset`.
+Conformance 14/14 legs including archive-readonly (jsforce 5/5, simple-salesforce 5/5); 1 206 tests on
+pglite, 85 files. Residual: ARCH-01 stays open until `archive load` (Phase 18) writes the mode; the
+enterprise conformance matrix was not re-run; the archive UI still shows the typed username (todo).
+
 **Known gaps carried forward:** upstream sigha PRs not opened (orglet pinned to the fork); ContentVersion
 upload is a stopgap (backlog 999.10); formula fields through parent relationships in SOQL (999.12);
 platform events (999.8); `$Permission` and List `$Setup` stay `UNSUPPORTED:formula-global`; `conformance`
@@ -389,10 +402,20 @@ Validated in Phase 16 (v1.2, 2026-11-21):
   folders, `Period=0/files/` blobs and the `objects`/`csvfiles`/`backup_runs` dump; two runs are
   byte-identical and every blob's MD5 equals its ContentVersion `Checksum` — FIX-01
 
+Validated in Phase 17 (v1.2, 2026-11-21):
+
+- ✓ In archive mode every write (REST DML, each composite subrequest, Bulk 2.0 ingest, SOAP,
+  `emptyRecycleBin`) is refused with one real Salesforce status code and HTTP 403 while reads keep
+  working; jsforce and simple-salesforce surface the code without retrying — ARCH-02
+- ✓ `up` on an archive org writes no data and a second `up` leaves every table's row count unchanged;
+  login works with a synthetic reader session — ARCH-03
+- ✓ Formula and roll-up fields of an archive org are stored columns of backed-up values, selectable,
+  filterable and orderable, never recomputed, describe still `calculated: true` — ARCH-04
+
 ### Active
 
 Milestone v1.2 "archive mode" (started 2026-11-03). Remaining requirements (ARCH-*, LOAD-*, UI-*, fixture)
-are defined in `.planning/REQUIREMENTS.md`; see "Current Milestone" above. Phase 17 is next.
+are defined in `.planning/REQUIREMENTS.md`; see "Current Milestone" above. Phase 18 is next (ARCH-01 closes there).
 
 ### Out of Scope
 
@@ -549,4 +572,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-21 after Phase 16 (archive fixture generator) completed*
+*Last updated: 2026-11-21 after Phase 17 (archive mode & read-only) completed*
