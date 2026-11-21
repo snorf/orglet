@@ -12,6 +12,13 @@ function label(major: number): string {
 }
 
 export function registerMiscRoutes(app: FastifyInstance, ctx: ApiContext): void {
+  // Phase 17 D-20: outside /services, so no session is needed (the UI shows it on the login view) and Salesforce-shaped answers such as /limits stay untouched.
+  // Never the blob-store configuration: paths are not for unauthenticated callers (A-5).
+  app.get("/orglet/status", (_req, reply) => {
+    const m = ctx.orgMode;
+    return reply.send({ mode: m.mode, asOf: m.asOf ?? null, source: m.source ?? null, loadedAt: m.loadedAt ?? null, loaded: m.mode === "live" || m.loadedAt !== undefined });
+  });
+
   app.get("/services/data", (_req, reply) =>
     reply.send(VERSIONS.map((v) => ({ label: label(v), url: `/services/data/v${v}.0`, version: `${v}.0` }))),
   );
