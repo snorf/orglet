@@ -2,7 +2,7 @@
  * orglet command line.
  *
  *   orglet up [--project <dir>] [--port 8080] [--db <url>] [--org-schema org] [--force] [--permissive|--users user:pass,...] [--key-prefixes <file>]
- *   orglet reset [--db <url>] [--org-schema org] [--drop-prefixes]
+ *   orglet reset [--db <url>] [--org-schema org] [--drop-prefixes] [--confirm-archive-reset]
  *   orglet check [--project <dir>] [--strict] [--summary] [--json]
  */
 import { parseArgs } from "node:util";
@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import { freezeSchema, loadOrgSchema } from "@orglet/metadata";
 import { admitFormulaRollups } from "@orglet/formula";
-import { createPool, databaseUrlFromEnv, migrate, quote, DEFAULT_ORG_SCHEMA, KeyPrefixError, dropKeyPrefixes, dropRollupBackfills, parseKeyPrefixMapping, reconcileKeyPrefixes, readOrgMode, type OrgMode, type ReconcileKeyPrefixesResult } from "@orglet/schema";
+import { createPool, databaseUrlFromEnv, migrate, quote, DEFAULT_ORG_SCHEMA, KeyPrefixError, dropKeyPrefixes, dropRollupBackfills, parseKeyPrefixMapping, reconcileKeyPrefixes, readOrgMode, dropOrgMode, type OrgMode, type ReconcileKeyPrefixesResult } from "@orglet/schema";
 import { bootstrapOrg, customMetadataSummary, DmlEngine, FormulaRegistry, planCustomMetadataSeed, seedCustomMetadata } from "@orglet/engine";
 import { createApiServer, prepareBulk, dropBulkJobs, type AuthConfig } from "@orglet/api";
 import { buildCheckReport, formatAreas, formatCensus, formatGroups, formatVerdict, summariseCheckReport } from "./report.js";
@@ -20,7 +20,7 @@ const USAGE = `orglet - a self-hosted, Salesforce-compatible org
 Usage:
   orglet up [--project <sfdx-dir>] [--port <n>] [--db <postgres-url>] [--org-schema <name>] [--force] [--users u:p,...] [--key-prefixes <file>]
   orglet check [--project <sfdx-dir>] [--strict] [--summary] [--json]
-  orglet reset [--db <postgres-url>] [--org-schema <name>] [--drop-prefixes]
+  orglet reset [--db <postgres-url>] [--org-schema <name>] [--drop-prefixes] [--confirm-archive-reset]
 
 Options:
   --project     SFDX project directory (sfdx-project.json or a folder with objects/). Optional.
@@ -35,6 +35,7 @@ Options:
                   and custom metadata types (__mdt take the m00..mzz range) that have none persisted yet
                   (for example your own org's keyPrefix values); never overrides a persisted assignment
   --drop-prefixes With reset: also forget the org's persisted custom-object and custom-metadata key prefixes
+  --confirm-archive-reset  With reset on an archive org: really drop its data and its archive mode (reloading a backup can take hours)
   --strict      With check: exit 1 if any warning was printed (default: always exit 0); info lines never count
   --summary     With check: only the census, the verdict and per-area counts; no object, field or rule names and no warning: lines
   --json        With check: the report as one JSON document on stdout (the summary only with --summary); no warning: lines; printed even with --quiet
@@ -246,9 +247,16 @@ async function up(c: Common, port: number, force: boolean, auth: AuthConfig, imp
   return -1; // keep running
 }
 
-async function reset(c: Common, dropPrefixes: boolean): Promise<number> {
+async function reset(c: Common, dropPrefixes: boolean, confirmArchive: boolean): Promise<number> {
   const pool = createPool(c.db);
   try {
+    // Phase 17 D-18: an archive org is a reload that can take hours, so reset never wipes one by accident.
+    const mode = await readOrgMode(pool, c.orgSchema);
+    if (mode.mode === "archive" && !confirmArchive) {
+      console.error(`error: schema "${c.orgSchema}" is an archive org; reset drops its data, and a reload can take hours`);
+      console.error("run again with --confirm-archive-reset to proceed");
+      return 1;
+    }
     await pool.query(`DROP SCHEMA IF EXISTS ${quote(c.orgSchema)} CASCADE`);
     log(c, `dropped schema "${c.orgSchema}"`);
     const jobs = await dropBulkJobs(pool, c.orgSchema);
@@ -259,6 +267,8 @@ async function reset(c: Common, dropPrefixes: boolean): Promise<number> {
       const n = await dropKeyPrefixes(pool, c.orgSchema);
       log(c, `dropped ${n} key prefix assignment(s) for schema "${c.orgSchema}"`);
     }
+    const modes = await dropOrgMode(pool, c.orgSchema);
+    if (modes > 0) log(c, `dropped archive mode for schema "${c.orgSchema}"; it is an ordinary empty org now`);
     return 0;
   } finally {
     await pool.end();
@@ -279,6 +289,7 @@ export async function main(argv: string[]): Promise<number> {
       users: { type: "string" },
       "key-prefixes": { type: "string" },
       "drop-prefixes": { type: "boolean" },
+      "confirm-archive-reset": { type: "boolean" },
       quiet: { type: "boolean" },
       strict: { type: "boolean" },
       summary: { type: "boolean" },
@@ -303,7 +314,7 @@ export async function main(argv: string[]): Promise<number> {
     case "check":
       return check(c, { strict: values.strict === true, summary: values.summary === true, json: values.json === true });
     case "reset":
-      return reset(c, values["drop-prefixes"] === true);
+      return reset(c, values["drop-prefixes"] === true, values["confirm-archive-reset"] === true);
     default:
       console.error(`unknown command: ${command}\n`);
       console.log(USAGE);

@@ -288,6 +288,7 @@ describe("usage", () => {
     expect(usage).toContain("--json");
     expect(usage).toContain("--strict");
     expect(usage).toContain("orglet reset [--db <postgres-url>] [--org-schema <name>] [--drop-prefixes]");
+    expect(usage).toContain("--confirm-archive-reset");
   });
 });
 
