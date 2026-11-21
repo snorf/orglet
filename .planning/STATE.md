@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.2
 milestone_name: archive mode
 status: executing
-stopped_at: Completed 17-03-PLAN.md
-last_updated: "2026-11-21T15:40:52.685Z"
+stopped_at: Completed 17-07-PLAN.md
+last_updated: "2026-11-21T15:45:50.170Z"
 last_activity: 2026-11-21
 progress:
   total_phases: 11
   completed_phases: 2
   total_plans: 26
-  completed_plans: 21
+  completed_plans: 22
   percent: 29
 ---
 
@@ -29,7 +29,7 @@ rather than faked.
 
 Milestone: v1.2 "archive mode" (previous: v1.1 shipped 2026-11-01, archive in milestones/)
 Phase: 17 (archive-mode-read-only) — EXECUTING
-Plan: 6 of 10
+Plan: 7 of 10
 Status: Ready to execute
 Last activity: 2026-11-21
 
@@ -170,6 +170,7 @@ Progress: [███░░░░░░░] 29% (v1.2: 2 of 7 phases)
 | Phase 17 P06 | 15min | 2 tasks | 6 files |
 | Phase 17 P05 | 25min | 2 tasks | 6 files |
 | Phase 17 P03 | 20min | 2 tasks | 5 files |
+| Phase 17 P07 | 15min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -192,6 +193,7 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 - [Phase 17]: Reset confirmation flag is --confirm-archive-reset; check reads org mode best-effort with a 2s cap
 - [Phase 17]: SOAP write faults in archive orgs answer HTTP 403 with sf:UnexpectedErrorFault; advertised serverUrl route registered only in archive orgs
 - [Phase 17]: Archive DDL types Id/reference columns as text; archive migrate reports kept differences as archive-schema-kept and never alters
+- [Phase 17]: 17-07: /orglet/status unauthenticated, never exposes blob-store config; archive logins all yield synthetic reader
 
 ### Pending Todos
 
@@ -216,6 +218,6 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 
 ## Session Continuity
 
-Last session: 2026-11-21T15:40:52.678Z
-Stopped at: Completed 17-03-PLAN.md
+Last session: 2026-11-21T15:45:50.165Z
+Stopped at: Completed 17-07-PLAN.md
 Resume file: None
