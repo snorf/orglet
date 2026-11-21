@@ -92,3 +92,14 @@ export class DmlError extends Error {
 export function unknownSObject(name: string): DmlError {
   return new DmlError("NOT_FOUND", `The requested resource does not exist`, 404, [name]);
 }
+
+/**
+ * Phase 17 D-01/D-02: every write to an archive org. A real Salesforce StatusCode (restforce's public error list carries it;
+ * its HTTP status is not publicly documented, 403 is the project's choice). One constant, so a correction is a one-line change.
+ * Deliberately no UNSUPPORTED: marker: read-only is a state of the org, not a missing feature.
+ */
+export const READ_ONLY_STATUS_CODE = "INSERT_UPDATE_DELETE_NOT_ALLOWED_DURING_MAINTENANCE";
+
+export function readOnlyArchive(asOf?: string): DmlError {
+  return new DmlError(READ_ONLY_STATUS_CODE, `This org is a read-only archive${asOf !== undefined ? ` (as of ${asOf})` : ""}; records cannot be created, changed or deleted.`, 403);
+}
