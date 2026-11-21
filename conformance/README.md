@@ -18,9 +18,10 @@ real-world metadata retrieved from the author's own Developer Edition.
 | rollup-check | 2026-10-31 | 7cacd50 | jsforce 9bae14e (3.10.26), simple-salesforce 1.12.10 | jsforce 5/5, simple-salesforce 5/5; enterprise 6/6 each | [rollup-check/README.md](rollup-check/README.md) |
 | files-check | 2026-11-04 | 6a1b117 | jsforce 9bae14e (3.10.26), simple-salesforce 1.12.10 | jsforce 7/7, simple-salesforce 5/5 | [files-check/README.md](files-check/README.md) |
 | cmdt-check | 2026-10-31 | 7cacd50 | jsforce 9bae14e (3.10.26), simple-salesforce 1.12.10 | jsforce 8/8, simple-salesforce 8/8 | [cmdt-check/README.md](cmdt-check/README.md) |
+| archive-readonly | 2026-11-21 | TASK1 | jsforce 9bae14e (3.10.26), simple-salesforce 1.12.10 | jsforce 5/5, simple-salesforce 5/5 | [archive-readonly/README.md](archive-readonly/README.md) |
 
-Every row except the two fixture checks (DE retrieve, enterprise) and cmdt-check runs against `examples/acme` on a fresh schema and, in CI, also against `examples/enterprise`; cmdt-check runs
-against `conformance/cmdt-check/project` on its own server and schema. On enterprise the jsforce core subset is 50 passed / 0 failed / 61 excluded (one
+Every row except the two fixture checks (DE retrieve, enterprise), cmdt-check and archive-readonly runs against `examples/acme` on a fresh schema and, in CI, also against `examples/enterprise`; cmdt-check runs
+against `conformance/cmdt-check/project` on its own server and schema; archive-readonly runs against an archive org that `archive-readonly/prepare.mjs` creates from `examples/acme` (server on `ARCHIVE_PORT`, default `PORT`+2, schema `ARCHIVE_SCHEMA`, default `<ORG_SCHEMA>_archive`, recreated on every run). On enterprise the jsforce core subset is 50 passed / 0 failed / 61 excluded (one
 enterprise-only classified exclusion, see [jsforce/README.md](jsforce/README.md)); the table above is the acme run.
 
 ## Running everything
