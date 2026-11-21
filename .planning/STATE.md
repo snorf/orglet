@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.2
 milestone_name: archive mode
-status: verifying
-stopped_at: Phase 17 context gathered
-last_updated: "2026-11-21T14:49:57.525Z"
+status: executing
+stopped_at: Completed 17-02-PLAN.md
+last_updated: "2026-11-21T15:27:42.847Z"
 last_activity: 2026-11-21
 progress:
   total_phases: 11
   completed_phases: 2
-  total_plans: 16
-  completed_plans: 16
+  total_plans: 26
+  completed_plans: 17
   percent: 29
 ---
 
@@ -23,14 +23,14 @@ See: .planning/PROJECT.md (updated 2026-11-03 at the start of v1.2)
 **Core value:** A Salesforce client pointed at orglet cannot tell the difference for the surface
 orglet claims to support, and anything it does not support is logged as `UNSUPPORTED:<area>`
 rather than faked.
-**Current focus:** Phase 17 — archive-mode-read-only (next: /gsd:discuss-phase 17)
+**Current focus:** Phase 17 — archive-mode-read-only
 
 ## Current Position
 
 Milestone: v1.2 "archive mode" (previous: v1.1 shipped 2026-11-01, archive in milestones/)
-Phase: 17 (archive-mode-read-only) — NOT STARTED
-Plan: Not started
-Status: Phase 16 complete and verified (16-VERIFICATION.md: passed, 3/3 criteria)
+Phase: 17 (archive-mode-read-only) — EXECUTING
+Plan: 2 of 10
+Status: Ready to execute
 Last activity: 2026-11-21
 
 Progress: [███░░░░░░░] 29% (v1.2: 2 of 7 phases)
@@ -165,6 +165,7 @@ Progress: [███░░░░░░░] 29% (v1.2: 2 of 7 phases)
 | Phase 16 P04 | 25min | 2 tasks | 6 files |
 | Phase 16 P05 | 15min | 2 tasks | 40 files |
 | Phase 16 P06 | 15min | 2 tasks | 1 files |
+| Phase 17 P02 | 15min | 1 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -182,6 +183,7 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 - [Phase 16]: Roll-ups are seeded as supplied (import mode stores them); tsconfig.scripts.json maps @orglet/sigha to built d.ts
 - [Phase 16]: Query results keep formula fields at SELECT position (computedAt) so Bulk CSV headers match Heimdall column rule
 - [Phase 16]: Fixture CSV names are synthetic 750 Ids; BigTable__c LIMIT 8 forces two CSVs per period
+- [Phase 17]: Read-only refusal: one constant INSERT_UPDATE_DELETE_NOT_ALLOWED_DURING_MAINTENANCE, HTTP 403, engine mode 'archive' mutually exclusive with importMode
 
 ### Pending Todos
 
@@ -206,6 +208,6 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 
 ## Session Continuity
 
-Last session: 2026-11-21T14:49:57.519Z
-Stopped at: Phase 17 context gathered
-Resume file: .planning/phases/17-archive-mode-read-only/17-CONTEXT.md
+Last session: 2026-11-21T15:27:42.837Z
+Stopped at: Completed 17-02-PLAN.md
+Resume file: None
