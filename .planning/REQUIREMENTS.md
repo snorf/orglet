@@ -54,10 +54,10 @@ superseded by FILE-03..FILE-09 below; **FILE-02** stays deferred.
   subrequest), Bulk 2.0 ingest at job creation, SOAP, `emptyRecycleBin`. Reads work unchanged: query,
   queryAll, describe, limits, Bulk 2.0 query, `VersionData`. jsforce and simple-salesforce surface the
   code without retrying
-- [ ] **ARCH-03**: `up` on an archive org writes no data: no bootstrap rows, no `__mdt` sync, no roll-up
+- [x] **ARCH-03**: `up` on an archive org writes no data: no bootstrap rows, no `__mdt` sync, no roll-up
   backfill, no formula roll-up admission removing columns; a second `up` leaves every table's row count
   unchanged. Login still works with a synthetic admin session
-- [ ] **ARCH-04**: Formula and roll-up fields of an archive org are stored columns holding the backed-up
+- [x] **ARCH-04**: Formula and roll-up fields of an archive org are stored columns holding the backed-up
   values: selectable, filterable and orderable in SOQL, never recomputed, with describe still reporting
   `calculated: true`. Text formulas use `text`, numeric formulas unconstrained `numeric`; the next `up`
   reports no `schema-drop`/`schema-narrow` for them
@@ -213,8 +213,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FILE-09 | Phase 15 | Complete |
 | ARCH-01 | Phase 17 | Pending |
 | ARCH-02 | Phase 17 | Pending |
-| ARCH-03 | Phase 17 | Pending |
-| ARCH-04 | Phase 17 | Pending |
+| ARCH-03 | Phase 17 | Complete |
+| ARCH-04 | Phase 17 | Complete |
 | LOAD-01 | Phase 18 | Pending |
 | LOAD-02 | Phase 18 | Pending |
 | LOAD-03 | Phase 18 | Pending |
