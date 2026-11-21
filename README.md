@@ -154,6 +154,19 @@ ContentVersion is the upload path. Inserting a ContentVersion with base64 `Versi
 - ContentDocumentLink queries need an `=` or `IN` filter on `Id`, `ContentDocumentId` or `LinkedEntityId`, otherwise `MALFORMED_QUERY`. orglet always enforces this, since it has no "Query All Files" permission.
 - Deleting a ContentDocument soft-deletes its versions and links; undelete restores them. Links are undeleted only together with their document or linked record.
 
+## Archive mode (read-only)
+
+An archive org holds what a backup holds and nothing else: no stub rows, no invented users, nothing recomputed. It is an org whose mode row in `_orglet.org_mode` says `archive`.
+
+- Creation: there is no CLI command that creates an archive org yet; the archive loader (a later phase of this milestone) creates it through `createArchiveOrg` in `@orglet/archive`. No flag starts an archive org writable, and `orglet up --import` is refused on one.
+- Writes are refused: REST sobjects, composite collections and tree, every composite subrequest, Bulk API 2.0 ingest (at job creation) and the SOAP operations create, update, upsert, delete, undelete, emptyRecycleBin and merge all answer HTTP 403 with `INSERT_UPDATE_DELETE_NOT_ALLOWED_DURING_MAINTENANCE`. The code is a Salesforce error code; the 403 status is orglet's choice, because the public documentation does not state one. SOAP faults use 403 too (the SOAP login fault keeps 500). Reads work: query, queryAll, describe, limits, Bulk API 2.0 query, composite retrieve and `VersionData`. jsforce and simple-salesforce surface the code without retrying (conformance leg `archive-readonly`).
+- Login: any credentials are accepted, as for a live org without `--users`, and give one synthetic reader, `Archive Viewer` (`005000000000000AAA`, `archive.viewer@orglet.invalid`). It has no User row; nobody logs in as a backed-up user.
+- Formula and roll-up fields are stored columns holding the backed-up values ("as of backup", including formulas that use `TODAY` or `$User`). In SOQL they can be selected, filtered, sorted, grouped and reached through parent relationships. In a live org formula fields stay computed, and `WHERE`, `ORDER BY`, `GROUP BY` or parent-path use answers `UNSUPPORTED:soql-formula`. Describe is identical in both modes: `calculated: true`, and `filterable` and `sortable` keep their metadata values even where archive SOQL can filter.
+- Schema: archive tables have only the primary key on `Id`: no foreign keys, `NOT NULL`, unique indexes or length limits, and Ids and references are `text`. `orglet up` on an archive org applies additive DDL only and never drops or alters, even with `--force`; columns it keeps are reported as `archive-schema-kept`. Custom metadata (`__mdt`) rows are seeded once; a retrieve that differs from the stored rows gives an `archive-cmdt-drift` warning and changes nothing.
+- Status: `GET /orglet/status` needs no session and answers `mode`, `asOf`, `source`, `loadedAt` and `loaded`. `source` is free text chosen by whoever created the archive and is visible to anyone who can reach the server, so keep secrets out of it; the blob-store configuration is never shown. `orglet check` prints a `mode:` line (also in `--summary` and `--json`) and the built-in page shows the mode in its header.
+- Files: an archive org reads file bytes from a local directory laid out like the backup store (`files/<checksum[0:4]>/<checksum>.<ext>`), configured in the mode row as `{ "kind": "fs", "root": ..., "prefix": ... }`. Uploads are refused; a file that is not in the directory answers 404.
+- Reset: `orglet reset` refuses an archive org unless `--confirm-archive-reset` is given, because reloading one can take hours. With the flag the data and the mode row are removed and the schema is an ordinary empty org.
+
 ## Layout
 
 ```
