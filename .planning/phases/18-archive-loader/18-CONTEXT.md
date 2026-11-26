@@ -172,7 +172,7 @@ legs (Phase 21) are not part of this phase.
   `BlobStoreConfig`, archive DDL planner, `planKeyPrefixes`/`reconcileKeyPrefixes`
   (`packages/schema/src/prefixes.ts`), `toCaseSafeId`
 - `packages/engine/src/coerce.ts` — `normalizeDatetime` (shared by `archiveCoerce`, D-18)
-- `packages/archive/test/archive.ts`, `packages/cli` `TestDb.url` — test helpers from Phase 17
+- `test/archive.ts` (repo root), `TestDb.url` — test helpers from Phase 17
 
 ### Established Patterns
 - CLI: `packages/cli/src/main.ts` holds `up`/`check`/`reset`; `check` has `--summary`/`--json`
