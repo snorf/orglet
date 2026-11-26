@@ -58,7 +58,7 @@ Node 22 is required; the interactive shell default may be older, so prefix PATH 
 | 18-06-T2 | 18-06 | 2 | D-02 / D-03 (S3 store and blob store against in-process stub) | unit | `pnpm vitest run packages/archive/src/s3store.test.ts` | ❌ W0 | ⬜ pending |
 | 18-07-T2 | 18-07 | 2 | LOAD-07 (`COPY` and `INSERT` sinks give identical tables) | integration, Postgres only | `ORGLET_DATABASE_URL=... pnpm vitest run packages/archive/src/sink.test.ts` | ❌ W0 | ⬜ pending |
 | 18-08-T2 | 18-08 | 3 | LOAD-01..04, LOAD-07 (fixture load, reset-reload hashes, as-of, queryAll, both sinks) | integration | `pnpm vitest run packages/archive/src/load.test.ts` | ❌ W0 | ⬜ pending |
-| 18-08-T3 | 18-08 | 3 | D-01, D-09, D-10, LOAD-05 (refusals, aborts, adversarial values, no echo) | integration | `pnpm vitest run packages/archive/src/load.test.ts` | ❌ W0 | ⬜ pending |
+| 18-08-T3 | 18-08 | 3 | D-01, D-09, D-10, D-20, D-21, D-22, LOAD-05 (refusals, aborts incl. NULL csv_id and repeated rows without SystemModstamp, rejected Ids, adversarial values, no echo) | integration | `pnpm vitest run packages/archive/src/load.test.ts` | ❌ W0 | ⬜ pending |
 | 18-09-T1 | 18-09 | 4 | LOAD-08 (report, summary without names) | unit | `pnpm vitest run packages/cli/src/load-report.test.ts` | ❌ W0 | ⬜ pending |
 | 18-09-T2 | 18-09 | 4 | LOAD-08 / D-15 (CLI modes, exit codes, no value or Id in any output, up after load) | CLI in-process | `pnpm vitest run packages/cli/src/archive-load.test.ts` | ❌ W0 | ⬜ pending |
 

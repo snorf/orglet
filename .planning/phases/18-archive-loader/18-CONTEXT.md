@@ -102,6 +102,22 @@ legs (Phase 21) are not part of this phase.
   wins over an active row with the same version), then period, `csv_id`, row. The order is
   documented in the README and resolved ties are counted in the report.
 
+### Decided during plan verification (2026-11-26)
+User decisions on three research open questions, taken after the plan checker flagged them. They
+replace the planner's assumptions A-8, A-6 and A-3 in 18-08-PLAN.md.
+- **D-20:** (was A-8) A winning index row whose `csv_id` is NULL aborts the load like D-09: the
+  index promises a record that cannot be read. Non-zero exit, load state `failed`; the message
+  names the object and the count only (no Id, no value). It is not a counted-and-continue warning
+  and there is no `archive-index-no-csv` area.
+- **D-21:** (was A-6) A CSV without a `SystemModstamp` column that holds more than one row for a
+  winning Id aborts the load (the version cannot be verified; the loader refuses to guess). Same
+  abort semantics as D-09; the message names the object, the store key and the count. A CSV
+  without `SystemModstamp` that holds exactly one row per winning Id still loads, with the info
+  line `archive-no-modstamp`.
+- **D-22:** (was A-3, confirmed as planned) A winning row whose Id is not a valid 15- or
+  18-character Id is not loaded; it is counted per object as the warning
+  `UNSUPPORTED:archive-row-rejected`, the load continues, and `--strict` exits non-zero.
+
 ### Claude's Discretion
 - Exact flag and environment-variable names for the index URL, the precise form of `--as-of`
   (ISO date versus datetime; a bare date means end of that day in UTC unless research finds a
