@@ -42,26 +42,27 @@ Node 22 is required; the interactive shell default may be older, so prefix PATH 
 
 ## Per-Task Verification Map
 
-Task IDs are assigned by the planner; rows are keyed by requirement until then.
-
 | Task ID | Plan | Wave | Requirement | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|-----------|-------------------|-------------|--------|
-| TBD | TBD | TBD | LOAD-01 (latest version, Ids normalised to 18, reload gives identical hashes) | integration | `pnpm vitest run packages/archive/src/load.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | LOAD-01 (documented tie order) | unit | `pnpm vitest run packages/archive/src/select.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | LOAD-02 (`--as-of` cut-off, persisted) | integration | `pnpm vitest run packages/archive/src/load.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | LOAD-03 (deleted rows only via `queryAll`) | integration | `pnpm vitest run packages/archive/src/load.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | LOAD-04 (prefix reconciliation before any write, conflict aborts) | unit + integration | `pnpm vitest run packages/archive/src/prefixes-preflight.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | LOAD-05 (Bulk CSV coercion golden strings) | unit | `pnpm vitest run packages/archive/src/coerce.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | LOAD-05 (columns the retrieve lacks counted per field) | unit | `pnpm vitest run packages/archive/src/plan.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | LOAD-05 / D-15 (no cell value or record Id in any output mode) | integration (CLI in-process) | `pnpm vitest run packages/cli/src/archive-load.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | LOAD-06 (dangling references counted, never nulled) | integration | `pnpm vitest run packages/archive/src/census.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | LOAD-07 (`COPY` and `INSERT` sinks give identical tables) | integration, Postgres only | `ORGLET_DATABASE_URL=... pnpm vitest run packages/archive/src/sink.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | LOAD-07 (back-pressure, flat memory, parser equivalence) | unit | `pnpm vitest run packages/archive/src/csvstream.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | LOAD-08 (report, `--summary`, `--json`, exit codes) | CLI in-process | `pnpm vitest run packages/cli/src/archive-load.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | D-04 (blob check resolved/missing, fs and S3) | unit + integration | `pnpm vitest run packages/archive/src/blobcheck.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | D-02/D-03 (S3 store against in-process stub) | unit | `pnpm vitest run packages/archive/src/s3store.test.ts` | ❌ W0 | ⬜ pending |
-| TBD | TBD | TBD | D-06..D-09 (load state machine, `up` refuses `loading`/`failed`) | integration | `pnpm vitest run packages/schema/src/modes.test.ts packages/cli/src/archive-up.test.ts` | ✅ extend | ⬜ pending |
-| TBD | TBD | TBD | D-01 (non-empty target refused) | integration | `pnpm vitest run packages/archive/src/org.test.ts` | ✅ extend | ⬜ pending |
+| 18-01-T1 | 18-01 | 1 | LOAD-07 (deps compile, COPY spike on pglite in use) | build + spike | `pnpm build` | n/a (spike file deleted) | ⬜ pending |
+| 18-01-T2 | 18-01 | 1 | D-06..D-08 (load state in mode row, old table still reads) | integration | `pnpm vitest run packages/schema/src/modes.test.ts packages/archive/src/org.test.ts` | ✅ extend | ⬜ pending |
+| 18-01-T3 | 18-01 | 1 | D-07 (`up` refuses `loading`/`failed`; check and status report it) | integration | `pnpm vitest run packages/cli/src/archive-up.test.ts packages/cli/src/archive-cli.test.ts packages/api/src/status.test.ts` | ✅ extend | ⬜ pending |
+| 18-02-T1 | 18-02 | 1 | LOAD-05 (Bulk CSV coercion golden strings, calendar validity) | unit | `pnpm vitest run packages/archive/src/coerce.test.ts` | ❌ W0 | ⬜ pending |
+| 18-02-T2 | 18-02 | 1 | LOAD-05 / D-13 (columns the retrieve lacks, derived Name) | unit | `pnpm vitest run packages/archive/src/plan.test.ts` | ❌ W0 | ⬜ pending |
+| 18-03-T1 | 18-03 | 1 | LOAD-01 / LOAD-02 / LOAD-03 (winner cursor, tie order, as-of bound, org id) | unit (index in second pglite) | `pnpm vitest run packages/archive/src/select.test.ts` | ❌ W0 | ⬜ pending |
+| 18-03-T2 | 18-03 | 1 | LOAD-04 (prefix pre-flight before any write) | unit | `pnpm vitest run packages/archive/src/preflight.test.ts` | ❌ W0 | ⬜ pending |
+| 18-04-T1 | 18-04 | 1 | LOAD-06 (dangling references counted, never nulled) | integration | `pnpm vitest run packages/archive/src/census.test.ts` | ❌ W0 | ⬜ pending |
+| 18-04-T2 | 18-04 | 1 | D-04 / LOAD-08 (blob check resolved/missing) | integration | `pnpm vitest run packages/archive/src/blobcheck.test.ts` | ❌ W0 | ⬜ pending |
+| 18-05-T1/T2 | 18-05 | 2 | LOAD-07 / D-16 (streaming, back-pressure, flat heap, parser equivalence) | unit + differential | `pnpm vitest run packages/archive/src/csvstream.test.ts` | ❌ W0 | ⬜ pending |
+| 18-06-T1 | 18-06 | 2 | D-02 (fs store, key confinement, store option) | unit | `pnpm vitest run packages/archive/src/objectstore.test.ts` | ❌ W0 | ⬜ pending |
+| 18-06-T2 | 18-06 | 2 | D-02 / D-03 (S3 store and blob store against in-process stub) | unit | `pnpm vitest run packages/archive/src/s3store.test.ts` | ❌ W0 | ⬜ pending |
+| 18-07-T2 | 18-07 | 2 | LOAD-07 (`COPY` and `INSERT` sinks give identical tables) | integration, Postgres only | `ORGLET_DATABASE_URL=... pnpm vitest run packages/archive/src/sink.test.ts` | ❌ W0 | ⬜ pending |
+| 18-08-T2 | 18-08 | 3 | LOAD-01..04, LOAD-07 (fixture load, reset-reload hashes, as-of, queryAll, both sinks) | integration | `pnpm vitest run packages/archive/src/load.test.ts` | ❌ W0 | ⬜ pending |
+| 18-08-T3 | 18-08 | 3 | D-01, D-09, D-10, LOAD-05 (refusals, aborts, adversarial values, no echo) | integration | `pnpm vitest run packages/archive/src/load.test.ts` | ❌ W0 | ⬜ pending |
+| 18-09-T1 | 18-09 | 4 | LOAD-08 (report, summary without names) | unit | `pnpm vitest run packages/cli/src/load-report.test.ts` | ❌ W0 | ⬜ pending |
+| 18-09-T2 | 18-09 | 4 | LOAD-08 / D-15 (CLI modes, exit codes, no value or Id in any output, up after load) | CLI in-process | `pnpm vitest run packages/cli/src/archive-load.test.ts` | ❌ W0 | ⬜ pending |
+
+Prefix every command with `PATH="$HOME/.nvm/versions/node/v22.23.3/bin:$PATH"`. The key-prefix pre-flight test is `preflight.test.ts` (co-located with `preflight.ts`), not `prefixes-preflight.test.ts`.
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -69,12 +70,12 @@ Task IDs are assigned by the planner; rows are keyed by requirement until then.
 
 ## Wave 0 Requirements
 
-- [ ] `packages/archive/src/{select,coerce,plan,csvstream,sink,blobcheck,census,s3store,load,prefixes-preflight}.test.ts` — none exist
-- [ ] `packages/cli/src/archive-load.test.ts` — does not exist
-- [ ] Test helper: second pglite instance for the Heimdall index, loaded from `examples/acme-archive/index.sql` (never a second schema of the org database: pglite-socket is single-session and deadlocks)
+- [ ] `packages/archive/src/{select,coerce,plan,csvstream,sink,blobcheck,census,objectstore,s3store,load,preflight}.test.ts` — none exist; each is created by the plan task that owns its source file
+- [ ] `packages/cli/src/archive-load.test.ts`, `packages/cli/src/load-report.test.ts` — do not exist (plan 18-09)
+- [ ] Test helper `test/heimdall.ts` (plan 18-03): second pglite instance for the Heimdall index, loaded from `examples/acme-archive/index.sql` (never a second schema of the org database: pglite-socket is single-session and deadlocks)
 - [ ] Helper `indexFromRows(rows)` for hand-built tie, negative-period and 15-vs-18 cases the fixture does not contain
 - [ ] Hand-written adversarial CSV set (BOM, CRLF, truncated, stray quote, NUL cell, `2026-02-31`, bad Id checksum, sentinel strings), independent of the fixture generator
-- [ ] In-process S3 stub helper on `node:http`
+- [ ] In-process S3 stub helper `test/s3stub.ts` on `node:http` (plan 18-06)
 - [ ] Framework install: none (vitest present); new runtime dependencies are listed in `18-RESEARCH.md`
 
 ---

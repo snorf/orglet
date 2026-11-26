@@ -130,7 +130,17 @@ Plans:
   3. Values coerce from Bulk CSV conventions; rows the schema cannot hold, CSV columns the retrieve lacks and references to absent records are counted per object and field as `UNSUPPORTED:archive-*` diagnostics (including `archive-dangling-reference`), never echo cell values and are never dropped or nulled silently
   4. Memory stays flat as CSV size grows; the Postgres `COPY` sink and the pglite `INSERT` sink produce identical tables, proved by a test
   5. The report lists per object rows loaded, deleted, versions skipped, dangling counts and blob references resolved/missing; `--summary` and `--json` work like `check`; abort exits non-zero and no record value is printed
-**Plans**: TBD
+**Plans**: 9 plans in 4 waves
+Plans:
+- [ ] 18-01-PLAN.md — Dependencies, day-1 COPY spike, load state in the mode row, up refuses loading/failed, check/status report it
+- [ ] 18-02-PLAN.md — Lenient archiveCoerce and the per-CSV column plan (matched, derived, lacking)
+- [ ] 18-03-PLAN.md — Index reader: winner cursor with the documented tie order, org id, key-prefix pre-flight, second-pglite index helper
+- [ ] 18-04-PLAN.md — Dangling-reference census and blob check (merge-join over the files/ listing)
+- [ ] 18-05-PLAN.md — Guarded streaming CSV reader (csv-parse) with differential and back-pressure tests
+- [ ] 18-06-PLAN.md — Object store (directory and S3-compatible), S3BlobStore for up, in-process S3 stub
+- [ ] 18-07-PLAN.md — COPY and INSERT sinks with the identical-tables test (Postgres)
+- [ ] 18-08-PLAN.md — loadArchive orchestration, value-free LoadReport, fixture/abort/adversarial integration tests
+- [ ] 18-09-PLAN.md — `orglet archive load` CLI with check-like report modes, no-leak test, README
 **Notes**: Day-1 spike: probe `COPY` on pglite (D3, re-run on 0.5.15) before planning sinks; the sink interface with two implementations is the agreed fallback. Discuss-phase decision: the foreign-key policy of D2 decides how LOAD-06 is detected (post-load anti-join census versus pre-commit audit) and whether stub rows exist; version retention is latest-only (D5). Also open: stage-then-merge, CSV parser choice, lenient coercer.
 
 ### Phase 19: Erasure
