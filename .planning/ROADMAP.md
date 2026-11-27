@@ -136,9 +136,9 @@ Plans:
 - [x] 18-02-PLAN.md — Lenient archiveCoerce and the per-CSV column plan (matched, derived, lacking)
 - [x] 18-03-PLAN.md — Index reader: winner cursor with the documented tie order, org id, key-prefix pre-flight, second-pglite index helper
 - [x] 18-04-PLAN.md — Dangling-reference census and blob check (merge-join over the files/ listing)
-- [ ] 18-05-PLAN.md — Guarded streaming CSV reader (csv-parse) with differential and back-pressure tests
+- [x] 18-05-PLAN.md — Guarded streaming CSV reader (csv-parse) with differential and back-pressure tests
 - [ ] 18-06-PLAN.md — Object store (directory and S3-compatible), S3BlobStore for up, in-process S3 stub
-- [ ] 18-07-PLAN.md — COPY and INSERT sinks with the identical-tables test (Postgres)
+- [x] 18-07-PLAN.md — COPY and INSERT sinks with the identical-tables test (Postgres)
 - [ ] 18-08-PLAN.md — loadArchive orchestration, value-free LoadReport, fixture/abort/adversarial integration tests
 - [ ] 18-09-PLAN.md — `orglet archive load` CLI with check-like report modes, no-leak test, README
 **Notes**: Day-1 spike: probe `COPY` on pglite (D3, re-run on 0.5.15) before planning sinks; the sink interface with two implementations is the agreed fallback. Discuss-phase decision: the foreign-key policy of D2 decides how LOAD-06 is detected (post-load anti-join census versus pre-commit audit) and whether stub rows exist; version retention is latest-only (D5). Also open: stage-then-merge, CSV parser choice, lenient coercer.
@@ -200,7 +200,7 @@ Plans:
 | 15. Files Model | v1.2 | 10/10 | Complete    | 2026-11-04 |
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
 | 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete    | 2026-11-21 |
-| 18. Archive Loader | v1.2 | 4/9 | In Progress|  |
+| 18. Archive Loader | v1.2 | 6/9 | In Progress|  |
 | 19. Erasure | v1.2 | 0/0 | Not started | - |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
 | 21. Archive Acceptance | v1.2 | 0/0 | Not started | - |
@@ -213,7 +213,7 @@ Unsequenced ideas captured for a later milestone. 999.1-999.7 (the gaps observed
 
 **Goal:** Load __e platform events as objects that accept POST /sobjects (publish) and describe correctly but store nothing queryable, with an optional change-event stream, as groundwork for EVT-01 (CDC/Platform Events to Kafka/SQS). Removes UNSUPPORTED:object-kind for __e.
 **Requirements:** TBD
-**Plans:** 4/9 plans executed
+**Plans:** 6/9 plans executed
 
 Plans:
 - [ ] TBD (promote with /gsd:review-backlog when ready)
