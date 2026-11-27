@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.2
 milestone_name: archive mode
 status: executing
-stopped_at: Completed 18-04-PLAN.md
-last_updated: "2026-11-27T16:47:31.460Z"
+stopped_at: Completed 18-01-PLAN.md
+last_updated: "2026-11-27T16:47:38.106Z"
 last_activity: 2026-11-27
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 35
-  completed_plans: 29
+  completed_plans: 30
   percent: 43
 ---
 
@@ -29,7 +29,7 @@ rather than faked.
 
 Milestone: v1.2 "archive mode" (previous: v1.1 shipped 2026-11-01, archive in milestones/)
 Phase: 18 (archive-loader) — EXECUTING
-Plan: 2 of 9
+Plan: 3 of 9
 Status: Ready to execute
 Last activity: 2026-11-27
 
@@ -175,6 +175,7 @@ Progress: [████░░░░░░] 43% (v1.2: 3 of 7 phases)
 | Phase 17 P04 | 15min | 3 tasks | 6 files |
 | Phase 17 P09 | 40min | 3 tasks | 3 files |
 | Phase 17 P10 | 30min | 2 tasks | 7 files |
+| Phase 18 P01 | 15min | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -202,6 +203,7 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 - [Phase 17]: Plan 04: formula/isVirtual sites gated by an ALLOWED line-count map in frozen-audit.test.ts; soql uses isComputed only
 - [Phase 17]: 17-09: unreachable database keeps the pre-archive output order (admission warnings, key-prefix file, two connection lines); mode is read right after connecting
 - [Phase 17]: 17-10: archive-readonly conformance leg proves both SDKs surface the read-only code with one request per refused call; prepare.mjs refuses empty ORG_SCHEMA
+- [Phase 18]: Archive load state is a nullable org_mode.load_state column (NULL never loaded); readOrgMode tolerates Phase 17 tables via to_jsonb
 
 ### Pending Todos
 
@@ -226,6 +228,6 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 
 ## Session Continuity
 
-Last session: 2026-11-27T16:47:31.457Z
-Stopped at: Completed 18-04-PLAN.md
+Last session: 2026-11-27T16:47:38.103Z
+Stopped at: Completed 18-01-PLAN.md
 Resume file: None

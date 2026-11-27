@@ -132,7 +132,7 @@ Plans:
   5. The report lists per object rows loaded, deleted, versions skipped, dangling counts and blob references resolved/missing; `--summary` and `--json` work like `check`; abort exits non-zero and no record value is printed
 **Plans**: 9 plans in 4 waves
 Plans:
-- [ ] 18-01-PLAN.md — Dependencies, day-1 COPY spike, load state in the mode row, up refuses loading/failed, check/status report it
+- [x] 18-01-PLAN.md — Dependencies, day-1 COPY spike, load state in the mode row, up refuses loading/failed, check/status report it
 - [x] 18-02-PLAN.md — Lenient archiveCoerce and the per-CSV column plan (matched, derived, lacking)
 - [x] 18-03-PLAN.md — Index reader: winner cursor with the documented tie order, org id, key-prefix pre-flight, second-pglite index helper
 - [x] 18-04-PLAN.md — Dangling-reference census and blob check (merge-join over the files/ listing)
@@ -200,7 +200,7 @@ Plans:
 | 15. Files Model | v1.2 | 10/10 | Complete    | 2026-11-04 |
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
 | 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete    | 2026-11-21 |
-| 18. Archive Loader | v1.2 | 3/9 | In Progress|  |
+| 18. Archive Loader | v1.2 | 4/9 | In Progress|  |
 | 19. Erasure | v1.2 | 0/0 | Not started | - |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
 | 21. Archive Acceptance | v1.2 | 0/0 | Not started | - |
@@ -213,7 +213,7 @@ Unsequenced ideas captured for a later milestone. 999.1-999.7 (the gaps observed
 
 **Goal:** Load __e platform events as objects that accept POST /sobjects (publish) and describe correctly but store nothing queryable, with an optional change-event stream, as groundwork for EVT-01 (CDC/Platform Events to Kafka/SQS). Removes UNSUPPORTED:object-kind for __e.
 **Requirements:** TBD
-**Plans:** 3/9 plans executed
+**Plans:** 4/9 plans executed
 
 Plans:
 - [ ] TBD (promote with /gsd:review-backlog when ready)
