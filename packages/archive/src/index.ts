@@ -13,3 +13,8 @@ export { FsBlobStore } from "./fsblobs.js";
 export { FsObjectStore, ObjectNotFoundError, S3ObjectStore, blobStoreConfigFor, normalizeS3Path, openObjectStore, parseStoreOption } from "./objectstore.js";
 export type { ObjectStore, StoreLocation } from "./objectstore.js";
 export { S3BlobStore, openBlobStore } from "./s3blobs.js";
+export { ArchiveLoadError, loadArchive, parseAsOf } from "./load.js";
+export type { LoadOptions, LoadReport, LoadTotals, ObjectLoadReport } from "./load.js";
+export { openIndexPool, ArchiveIndexError } from "./select.js";
+export type { BlobCheckResult } from "./blobcheck.js";
+export type { SinkChoice } from "./sink.js";
