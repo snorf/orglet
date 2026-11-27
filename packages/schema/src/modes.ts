@@ -18,6 +18,9 @@ export interface BlobStoreConfig {
   prefix?: string;
 }
 
+/** Phase 18 D-07: absent on the row means created and never loaded. */
+export type ArchiveLoadState = "loading" | "failed" | "loaded";
+
 export interface OrgMode {
   mode: OrgModeName;
   /** Salesforce datetime form `YYYY-MM-DDTHH:MM:SS.mmm+0000`. */
@@ -26,6 +29,8 @@ export interface OrgMode {
   source?: string;
   /** Set last by the loader (Phase 18); absent means the archive is not (completely) loaded. */
   loadedAt?: string;
+  /** Phase 18 D-07: absent = created and never loaded; loading/failed are refused by up; loaded is set last with loadedAt. */
+  loadState?: ArchiveLoadState;
   blobStore?: BlobStoreConfig;
 }
 
@@ -52,14 +57,18 @@ const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS ${TABLE} (
   source     text,
   loaded_at  timestamptz,
   blob_store jsonb,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  load_state text        CHECK (load_state IN ('loading', 'failed', 'loaded'))
 )`;
+// A Phase 17 table lacks the column and CREATE TABLE IF NOT EXISTS would not add it.
+const ADD_LOAD_STATE = `ALTER TABLE ${TABLE} ADD COLUMN IF NOT EXISTS load_state text`;
 const SF_TS = `'YYYY-MM-DD"T"HH24:MI:SS.MS"+0000"'`;
 
 export async function ensureOrgModeTable(pool: Pool): Promise<void> {
   await withTransaction(pool, async (client) => {
     await ensureInternalSchema(client);
     await client.query(CREATE_TABLE);
+    await client.query(ADD_LOAD_STATE);
   });
 }
 
@@ -79,8 +88,8 @@ function parseBlobStore(value: unknown): BlobStoreConfig | undefined {
 /** The org's mode; `{ mode: "live" }` when there is no row or no table. Never creates the table. */
 export async function readOrgMode(db: Queryable, orgSchema: string): Promise<OrgMode> {
   if (!(await tableExists(db))) return { ...LIVE_MODE };
-  const res = await db.query<{ mode: OrgModeName; as_of: string | null; source: string | null; loaded_at: string | null; blob_store: unknown }>(
-    `SELECT mode, to_char(as_of AT TIME ZONE 'UTC', ${SF_TS}) AS as_of, source, to_char(loaded_at AT TIME ZONE 'UTC', ${SF_TS}) AS loaded_at, blob_store FROM ${TABLE} WHERE org_schema = $1`,
+  const res = await db.query<{ mode: OrgModeName; as_of: string | null; source: string | null; loaded_at: string | null; blob_store: unknown; load_state: string | null }>(
+    `SELECT mode, to_char(as_of AT TIME ZONE 'UTC', ${SF_TS}) AS as_of, source, to_char(loaded_at AT TIME ZONE 'UTC', ${SF_TS}) AS loaded_at, blob_store, to_jsonb(m) ->> 'load_state' AS load_state FROM ${TABLE} m WHERE org_schema = $1`,
     [orgSchema],
   );
   const row = res.rows[0];
@@ -89,6 +98,7 @@ export async function readOrgMode(db: Queryable, orgSchema: string): Promise<Org
   if (row.as_of !== null) out.asOf = row.as_of;
   if (row.source !== null) out.source = row.source;
   if (row.loaded_at !== null) out.loadedAt = row.loaded_at;
+  if (row.load_state === "loading" || row.load_state === "failed" || row.load_state === "loaded") out.loadState = row.load_state;
   const blobStore = parseBlobStore(row.blob_store);
   if (blobStore) out.blobStore = blobStore;
   return out;
@@ -99,10 +109,11 @@ export async function writeOrgMode(pool: Pool, orgSchema: string, mode: OrgMode)
   await withTransaction(pool, async (client) => {
     await ensureInternalSchema(client);
     await client.query(CREATE_TABLE);
+    await client.query(ADD_LOAD_STATE);
     await client.query(
-      `INSERT INTO ${TABLE} (org_schema, mode, as_of, source, loaded_at, blob_store) VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT (org_schema) DO UPDATE SET mode = EXCLUDED.mode, as_of = EXCLUDED.as_of, source = EXCLUDED.source, loaded_at = EXCLUDED.loaded_at, blob_store = EXCLUDED.blob_store`,
-      [orgSchema, mode.mode, mode.asOf ?? null, mode.source ?? null, mode.loadedAt ?? null, mode.blobStore ? JSON.stringify(mode.blobStore) : null],
+      `INSERT INTO ${TABLE} (org_schema, mode, as_of, source, loaded_at, blob_store, load_state) VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (org_schema) DO UPDATE SET mode = EXCLUDED.mode, as_of = EXCLUDED.as_of, source = EXCLUDED.source, loaded_at = EXCLUDED.loaded_at, blob_store = EXCLUDED.blob_store, load_state = EXCLUDED.load_state`,
+      [orgSchema, mode.mode, mode.asOf ?? null, mode.source ?? null, mode.loadedAt ?? null, mode.blobStore ? JSON.stringify(mode.blobStore) : null, mode.loadState ?? null],
     );
   });
 }
@@ -110,7 +121,13 @@ export async function writeOrgMode(pool: Pool, orgSchema: string, mode: OrgMode)
 /** Stamp an archive org as completely loaded; no-op for a live org or a missing row. */
 export async function markArchiveLoaded(db: Queryable, orgSchema: string, loadedAt: string): Promise<void> {
   if (!(await tableExists(db))) return;
-  await db.query(`UPDATE ${TABLE} SET loaded_at = $2 WHERE org_schema = $1 AND mode = 'archive'`, [orgSchema, loadedAt]);
+  await db.query(`UPDATE ${TABLE} SET loaded_at = $2, load_state = 'loaded' WHERE org_schema = $1 AND mode = 'archive'`, [orgSchema, loadedAt]);
+}
+
+/** Move an archive org's load state (loading -> failed); no-op without the table. */
+export async function setArchiveLoadState(db: Queryable, orgSchema: string, state: "loading" | "failed"): Promise<void> {
+  if (!(await tableExists(db))) return;
+  await db.query(`UPDATE ${TABLE} SET load_state = $2 WHERE org_schema = $1 AND mode = 'archive'`, [orgSchema, state]);
 }
 
 /** Remove one org's row (orglet reset); 0 on a database without the table. */

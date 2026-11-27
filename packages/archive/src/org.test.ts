@@ -29,6 +29,13 @@ describe("archive org creation", () => {
     await db.close();
   });
 
+  it("an_archive_org_created_for_a_load_is_born_in_the_loading_state", async () => {
+    const orgSchema = fresh();
+    const build = await loadOrgSchema({ projectDir: ACME });
+    await createArchiveOrg(db.pool, build, { orgSchema, source: "loader", loadState: "loading" });
+    expect((await readOrgMode(db.pool, orgSchema)).loadState).toBe("loading");
+  });
+
   it("creates an archive org with the mode row first and no bootstrap rows", async () => {
     const orgSchema = fresh();
     const result = await createTestArchiveOrg(db.pool, { project: ACME, orgSchema, asOf: AS_OF, source: "acme fixture", blobStore: FIXTURE_STORE });

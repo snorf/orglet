@@ -20,6 +20,8 @@ export interface CreateArchiveOrgOptions {
   blobStore?: BlobStoreConfig;
   /** Reconciled before any DDL (Phase 18 derives them from the backup). */
   keyPrefixes?: Record<string, string>;
+  /** Phase 18: the loader creates the org in "loading" so a crash leaves it refused by up (D-07). */
+  loadState?: "loading";
 }
 
 export interface CreateArchiveOrgResult {
@@ -30,7 +32,7 @@ export interface CreateArchiveOrgResult {
 
 /** Creates an empty archive org: mode row, key prefixes, archive DDL, then the __mdt rows once. No bootstrap rows are written. */
 export async function createArchiveOrg(pool: Pool, build: BuildResult, options: CreateArchiveOrgOptions): Promise<CreateArchiveOrgResult> {
-  const { orgSchema, source, asOf, blobStore, keyPrefixes } = options;
+  const { orgSchema, source, asOf, blobStore, keyPrefixes, loadState } = options;
   const existing = await readOrgMode(pool, orgSchema);
   const tables = await pool.query<{ n: string }>("SELECT count(*)::text AS n FROM information_schema.tables WHERE table_schema = $1", [orgSchema]);
   if (existing.mode === "archive" || Number(tables.rows[0]?.n ?? 0) > 0) {
@@ -38,7 +40,7 @@ export async function createArchiveOrg(pool: Pool, build: BuildResult, options: 
   }
   const frozen = freezeSchema(build);
   // First: from here on the org refuses writes and `up` never bootstraps it; loaded_at stays NULL until the loader sets it last.
-  await writeOrgMode(pool, orgSchema, { mode: "archive", source, ...(asOf ? { asOf } : {}), ...(blobStore ? { blobStore } : {}) });
+  await writeOrgMode(pool, orgSchema, { mode: "archive", source, ...(asOf ? { asOf } : {}), ...(blobStore ? { blobStore } : {}), ...(loadState ? { loadState } : {}) });
   const prefixes = await reconcileKeyPrefixes(pool, frozen.schema, { orgSchema, ...(keyPrefixes ? { mapping: keyPrefixes } : {}) });
   const migration = await migrate(pool, frozen.schema, { orgSchema, archive: true });
   const plan = planCustomMetadataSeed(frozen.schema, frozen.customMetadata);

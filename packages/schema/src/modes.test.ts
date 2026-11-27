@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
 import { openPgliteDb, openTestDb, type TestDb } from "../../../test/db.js";
 import { normalizeId } from "./ids.js";
-import { ARCHIVE_FALLBACK_ORG_ID, ARCHIVE_READER, dropOrgMode, markArchiveLoaded, readOrgMode, writeOrgMode } from "./modes.js";
+import { ARCHIVE_FALLBACK_ORG_ID, ARCHIVE_READER, dropOrgMode, markArchiveLoaded, readOrgMode, setArchiveLoadState, writeOrgMode } from "./modes.js";
 
 let testDb: TestDb;
 const orgs: string[] = [];
@@ -85,5 +85,68 @@ describe("org mode", () => {
     expect(ARCHIVE_READER.userId.startsWith("005")).toBe(true);
     expect(ARCHIVE_READER.profileId.startsWith("00e")).toBe(true);
     expect(ARCHIVE_FALLBACK_ORG_ID.startsWith("00D")).toBe(true);
+  });
+});
+
+describe("archive load state", () => {
+  it("the_load_state_round_trips_and_is_absent_for_a_never_loaded_archive", async () => {
+    const a = freshOrg();
+    const b = freshOrg();
+    await writeOrgMode(testDb.pool, a, { mode: "archive" });
+    await writeOrgMode(testDb.pool, b, { mode: "archive", loadState: "loading" });
+    expect(await readOrgMode(testDb.pool, a)).toEqual({ mode: "archive" });
+    expect((await readOrgMode(testDb.pool, b)).loadState).toBe("loading");
+  });
+
+  it("set_archive_load_state_moves_loading_to_failed", async () => {
+    const org = freshOrg();
+    await writeOrgMode(testDb.pool, org, { mode: "archive", loadState: "loading" });
+    await setArchiveLoadState(testDb.pool, org, "failed");
+    const mode = await readOrgMode(testDb.pool, org);
+    expect(mode.loadState).toBe("failed");
+    expect(mode.loadedAt).toBeUndefined();
+  });
+
+  it("mark_archive_loaded_sets_loaded_state_and_loaded_at", async () => {
+    const org = freshOrg();
+    await writeOrgMode(testDb.pool, org, { mode: "archive", loadState: "loading" });
+    await markArchiveLoaded(testDb.pool, org, "2026-03-01T12:00:00.000Z");
+    const mode = await readOrgMode(testDb.pool, org);
+    expect(mode.loadState).toBe("loaded");
+    expect(mode.loadedAt).toBe("2026-03-01T12:00:00.000+0000");
+  });
+
+  const PHASE_17_DDL = `CREATE TABLE "_orglet"."org_mode" (
+    org_schema text PRIMARY KEY, mode text NOT NULL CHECK (mode IN ('live', 'archive')), as_of timestamptz, source text,
+    loaded_at timestamptz, blob_store jsonb, created_at timestamptz NOT NULL DEFAULT now())`;
+  const columnCount = async (db: TestDb) =>
+    Number((await db.pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM information_schema.columns WHERE table_schema = '_orglet' AND table_name = 'org_mode'`)).rows[0]?.n);
+
+  it("a_phase_17_org_mode_table_without_load_state_still_reads", async () => {
+    const old = await openPgliteDb();
+    try {
+      await old.pool.query(`CREATE SCHEMA "_orglet"`);
+      await old.pool.query(PHASE_17_DDL);
+      await old.pool.query(`INSERT INTO "_orglet"."org_mode" (org_schema, mode, source) VALUES ('legacy', 'archive', 'old')`);
+      const before = await columnCount(old);
+      expect(await readOrgMode(old.pool, "legacy")).toEqual({ mode: "archive", source: "old" });
+      expect(await columnCount(old)).toBe(before);
+    } finally {
+      await old.close();
+    }
+  });
+
+  it("write_org_mode_adds_the_column_to_a_phase_17_table", async () => {
+    const old = await openPgliteDb();
+    try {
+      await old.pool.query(`CREATE SCHEMA "_orglet"`);
+      await old.pool.query(PHASE_17_DDL);
+      const before = await columnCount(old);
+      await writeOrgMode(old.pool, "legacy", { mode: "archive", loadState: "loading" });
+      expect(await columnCount(old)).toBe(before + 1);
+      expect((await readOrgMode(old.pool, "legacy")).loadState).toBe("loading");
+    } finally {
+      await old.close();
+    }
   });
 });
