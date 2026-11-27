@@ -4,16 +4,17 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseBulkCsv } from "@orglet/archive";
 import { freezeSchema, loadOrgSchema } from "@orglet/metadata";
-import { normalizeId } from "@orglet/schema";
+import { normalizeId, readOrgMode } from "@orglet/schema";
 import { dropTestArchiveOrg } from "../../../test/archive.js";
 import { openTestDb, type TestDb } from "../../../test/db.js";
 import { FIXTURE_STORE_ROOT, openFixtureIndex } from "../../../test/heimdall.js";
+import { startS3Stub } from "../../../test/s3stub.js";
 import { main, prepareUp, type UpOptions } from "./main.js";
 
 const ACME = fileURLToPath(new URL("../../../examples/acme/", import.meta.url));
@@ -150,6 +151,29 @@ describe("orglet archive load", () => {
     expect(err).toContain("error: ");
     expect(err).toContain(`orglet reset --org-schema ${S} --confirm-archive-reset`);
     expect(await prepareUp({ db: target.url, orgSchema: S, project: ACME, quiet: true }, upOptions())).toBe(1);
+  });
+
+  it("the_fixture_loads_from_an_s3_compatible_endpoint", async () => {
+    vi.stubEnv("AWS_ACCESS_KEY_ID", "test");
+    vi.stubEnv("AWS_SECRET_ACCESS_KEY", "test");
+    vi.stubEnv("AWS_REGION", "us-east-1");
+    const objects = new Map<string, Buffer>();
+    for (const rel of await readdir(FIXTURE_STORE_ROOT, { recursive: true, withFileTypes: true })) {
+      if (!rel.isFile()) continue;
+      const full = join(rel.parentPath, rel.name);
+      objects.set(full.slice(FIXTURE_STORE_ROOT.length + 1), await readFile(full));
+    }
+    const stub = await startS3Stub({ bucket: "bkt", objects, pageSize: 7 });
+    try {
+      const S = newSchema();
+      expect(await load(S, ["--s3-endpoint", stub.endpoint], { store: "s3://bkt" })).toBe(0);
+      expect(logs.at(-1)).toContain("68 records");
+      const mode = await readOrgMode(target.pool, S);
+      expect(mode.blobStore?.kind).toBe("s3");
+      expect(allOutput()).not.toContain(stub.endpoint);
+    } finally {
+      await stub.close();
+    }
   });
 
   it("a_loaded_archive_is_served_by_up", async () => {
