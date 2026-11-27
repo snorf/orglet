@@ -72,6 +72,18 @@ Conformance 14/14 legs including archive-readonly (jsforce 5/5, simple-salesforc
 pglite, 85 files. Residual: ARCH-01 stays open until `archive load` (Phase 18) writes the mode; the
 enterprise conformance matrix was not re-run; the archive UI still shows the typed username (todo).
 
+Phase 18 complete 2026-11-27 — archive loader: `orglet archive load` reads a Heimdall index and its CSV
+store (a directory or an S3-compatible bucket), picks the winning version of every record (optionally
+`--as-of`), streams each CSV once through a guarded `csv-parse` reader, coerces leniently and writes in
+batches through a COPY sink (Postgres) or an `unnest` INSERT sink (pglite, where COPY over pglite-socket
+fails), committing per object. Key prefixes are reconciled before any write; a dangling-reference census
+and a blob check run after. The mode row carries a load state (`loading` | `failed` | `loaded`) and `up`
+refuses anything but `loaded`. The report is value-free and has `check`-like modes (`--summary`, `--json`,
+`--strict`). ARCH-01 closed here. 1 339 tests on pglite, 1 344 on Postgres 16, 98 files. Residual: loader
+memory was not measured on a large backup (blob check fetches all ContentVersion keys in one query); the
+conformance suites were not re-run; the LOAD-01 tie-order wording in REQUIREMENTS.md differs from the
+implemented and documented order (version, deleted, live period, csv_id, id).
+
 **Known gaps carried forward:** upstream sigha PRs not opened (orglet pinned to the fork); ContentVersion
 upload is a stopgap (backlog 999.10); formula fields through parent relationships in SOQL (999.12);
 platform events (999.8); `$Permission` and List `$Setup` stay `UNSUPPORTED:formula-global`; `conformance`
@@ -412,10 +424,24 @@ Validated in Phase 17 (v1.2, 2026-11-21):
 - ✓ Formula and roll-up fields of an archive org are stored columns of backed-up values, selectable,
   filterable and orderable, never recomputed, describe still `calculated: true` — ARCH-04
 
+Validated in Phase 18 (v1.2, 2026-11-27):
+
+- ✓ `orglet archive load` loads the latest version of every record from a Heimdall index and CSV store
+  (directory or S3-compatible) into an empty archive org, deterministically — LOAD-01
+- ✓ `--as-of` loads the latest version not after the date and persists it in the org mode — LOAD-02
+- ✓ Deleted winners load as soft-deleted: invisible to `query`, visible to `queryAll` — LOAD-03
+- ✓ Custom-object key prefixes are derived from the loaded Ids and a conflict aborts before any write — LOAD-04
+- ✓ Bulk 2.0 CSV values are coerced leniently; what the schema cannot hold is counted, never echoed — LOAD-05
+- ✓ Dangling references are kept as written and counted per object and field — LOAD-06
+- ✓ The load streams in batches through a sink; COPY and INSERT sinks produce identical tables on
+  Postgres 16 — LOAD-07
+- ✓ The load report is value-free with `check`-like modes — LOAD-08
+- ✓ The org mode, as-of date and source are persisted by `archive load` and read by `up` — ARCH-01
+
 ### Active
 
 Milestone v1.2 "archive mode" (started 2026-11-03). Remaining requirements (ARCH-*, LOAD-*, UI-*, fixture)
-are defined in `.planning/REQUIREMENTS.md`; see "Current Milestone" above. Phase 18 is next (ARCH-01 closes there).
+are defined in `.planning/REQUIREMENTS.md`; see "Current Milestone" above. Phase 19 (erasure) is next.
 
 ### Out of Scope
 
@@ -572,4 +598,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-21 after Phase 17 (archive mode & read-only) completed*
+*Last updated: 2026-11-27 after Phase 18 (archive loader) completed*

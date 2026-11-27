@@ -2,13 +2,13 @@
 gsd_state_version: 1.0
 milestone: v1.2
 milestone_name: archive mode
-status: executing
+status: verifying
 stopped_at: Completed 18-09-PLAN.md
-last_updated: "2026-11-27T17:17:22.611Z"
+last_updated: "2026-11-27T22:34:08.577Z"
 last_activity: 2026-11-27
 progress:
   total_phases: 11
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 35
   completed_plans: 35
   percent: 43
@@ -23,17 +23,17 @@ See: .planning/PROJECT.md (updated 2026-11-03 at the start of v1.2)
 **Core value:** A Salesforce client pointed at orglet cannot tell the difference for the surface
 orglet claims to support, and anything it does not support is logged as `UNSUPPORTED:<area>`
 rather than faked.
-**Current focus:** Phase 18 — archive-loader
+**Current focus:** Phase 19 — erasure (Phase 18 archive-loader complete 2026-11-27)
 
 ## Current Position
 
 Milestone: v1.2 "archive mode" (previous: v1.1 shipped 2026-11-01, archive in milestones/)
-Phase: 18 (archive-loader) — EXECUTING
-Plan: 9 of 9
-Status: Phase complete — ready for verification
+Phase: 19 (erasure) — NOT STARTED
+Plan: Not started
+Status: Phase 18 complete and verified — ready to discuss Phase 19
 Last activity: 2026-11-27
 
-Progress: [████░░░░░░] 43% (v1.2: 3 of 7 phases)
+Progress: [████░░░░░░] 57% (v1.2: 4 of 7 phases)
 
 ## Performance Metrics
 

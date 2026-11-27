@@ -45,7 +45,7 @@ superseded by FILE-03..FILE-09 below; **FILE-02** stays deferred.
 
 ### Archive mode (read-only)
 
-- [ ] **ARCH-01**: The org mode (`live` | `archive`, with the as-of date and source description) is
+- [x] **ARCH-01**: The org mode (`live` | `archive`, with the as-of date and source description) is
   persisted in `_orglet` by `archive load` and read by `up`; an archive org cannot be started writable
   and no flag overrides it. `orglet check`, `/services/data/vXX.X/limits` (or org info) and the UI show
   the mode and as-of date
@@ -86,7 +86,7 @@ superseded by FILE-03..FILE-09 below; **FILE-02** stays deferred.
   polymorphic targets) are counted per object and field as `UNSUPPORTED:archive-dangling-reference`
   in the load report and never nulled silently (whether foreign keys exist in archive-mode DDL is a
   discuss-phase decision)
-- [ ] **LOAD-07**: The load streams: each CSV is read once, rows are written in batches through a sink
+- [x] **LOAD-07**: The load streams: each CSV is read once, rows are written in batches through a sink
   with a `COPY` implementation on Postgres and a portable `INSERT` implementation on pglite, and a test
   proves both produce identical tables; memory does not grow with CSV size
 - [x] **LOAD-08**: The load report lists per object the rows loaded, deleted rows, versions skipped,
@@ -214,7 +214,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FILE-07 | Phase 15 | Complete |
 | FILE-08 | Phase 15 | Complete |
 | FILE-09 | Phase 15 | Complete |
-| ARCH-01 | Phase 17 | Pending |
+| ARCH-01 | Phase 17 | Complete |
 | ARCH-02 | Phase 17 | Complete |
 | ARCH-03 | Phase 17 | Complete |
 | ARCH-04 | Phase 17 | Complete |
@@ -224,7 +224,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LOAD-04 | Phase 18 | Complete |
 | LOAD-05 | Phase 18 | Complete |
 | LOAD-06 | Phase 18 | Complete |
-| LOAD-07 | Phase 18 | Pending |
+| LOAD-07 | Phase 18 | Complete |
 | LOAD-08 | Phase 18 | Complete |
 | ERASE-01 | Phase 19 | Pending |
 | ERASE-02 | Phase 19 | Pending |
