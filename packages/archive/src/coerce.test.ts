@@ -5,7 +5,7 @@ import { archiveCoerce, isCalendarDate, type CoerceIssue } from "./coerce.js";
 function field(type: FieldType, extra: Partial<FieldDef> = {}): FieldDef {
   return { name: "F__c", label: "F", type, nillable: true, ...extra } as FieldDef;
 }
-const picklist = (...v: string[]) => ({ restricted: true, values: v.map((value) => ({ value, active: true })) });
+const picklist = (...v: string[]) => ({ restricted: true, sorted: false, values: v.map((value) => ({ value, label: value, default: false, active: true })) });
 
 type Row = [string, FieldDef, string, string | null, CoerceIssue | undefined];
 const rows: Row[] = [
