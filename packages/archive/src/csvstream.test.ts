@@ -186,7 +186,12 @@ describe("readBulkCsv memory", () => {
       let n = 0;
       for await (const r of readBulkCsv(Readable.from(rows(count, () => undefined), { objectMode: false }))) {
         void r;
-        if (++n % 10_000 === 0) max = Math.max(max, process.memoryUsage().heapUsed);
+        // Collect first: the claim is about what the reader retains, and uncollected garbage
+        // depends on GC timing, which shifts when the whole suite runs in parallel.
+        if (++n % 10_000 === 0) {
+          gc!();
+          max = Math.max(max, process.memoryUsage().heapUsed);
+        }
       }
       return max;
     }
