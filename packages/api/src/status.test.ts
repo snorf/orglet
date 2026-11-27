@@ -74,11 +74,21 @@ describe("/orglet/status", () => {
   it("status answers mode, as-of, source and load state without a session", async () => {
     const a = await archive.inject({ method: "GET", url: "/orglet/status" });
     expect(a.statusCode).toBe(200);
-    expect(JSON.parse(a.body)).toEqual({ mode: "archive", asOf: AS_OF, source: "acme fixture", loadedAt: null, loaded: false });
+    expect(JSON.parse(a.body)).toEqual({ mode: "archive", asOf: AS_OF, source: "acme fixture", loadedAt: null, loadState: null, loaded: false });
     const l = await loaded.inject({ method: "GET", url: "/orglet/status" });
-    expect(JSON.parse(l.body)).toEqual({ mode: "archive", asOf: AS_OF, source: "acme fixture", loadedAt: LOADED, loaded: true });
+    expect(JSON.parse(l.body)).toEqual({ mode: "archive", asOf: AS_OF, source: "acme fixture", loadedAt: LOADED, loadState: null, loaded: true });
     const v = await live.inject({ method: "GET", url: "/orglet/status" });
-    expect(JSON.parse(v.body)).toEqual({ mode: "live", asOf: null, source: null, loadedAt: null, loaded: true });
+    expect(JSON.parse(v.body)).toEqual({ mode: "live", asOf: null, source: null, loadedAt: null, loadState: null, loaded: true });
+  });
+
+  it("status_reports_the_load_state_of_an_archive_whose_load_failed", async () => {
+    const f = createApiServer({ organizationId: "00D000000000001EAA", recordTypeIds: new Map(), engine: new DmlEngine(pool, (await loadOrgSchema({ projectDir: ACME })).schema, { orgSchema, mode: "archive", asOf: AS_OF }), orgMode: { ...archiveMode, loadState: "failed" } });
+    await f.ready();
+    try {
+      expect((JSON.parse((await f.inject({ method: "GET", url: "/orglet/status" })).body) as { loadState: string }).loadState).toBe("failed");
+    } finally {
+      await f.close();
+    }
   });
 
   it("status never exposes the blob-store configuration", async () => {

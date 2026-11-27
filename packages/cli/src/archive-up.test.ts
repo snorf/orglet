@@ -8,7 +8,7 @@ import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { quote } from "@orglet/schema";
+import { quote, setArchiveLoadState } from "@orglet/schema";
 import { createTestArchiveOrg, dropTestArchiveOrg, FIXTURE_STORE, insertRows, tableCounts } from "../../../test/archive.js";
 import { openTestDb, type TestDb } from "../../../test/db.js";
 import { prepareUp, type Common, type PreparedOrg, type UpOptions } from "./main.js";
@@ -152,6 +152,20 @@ describe("up on an archive org", () => {
     expect(await prepareUp(common(orgSchema, ACME), upOptions({ importMode: true }))).toBe(1);
     expect(errors).toEqual([`error: schema "${orgSchema}" is an archive org; --import cannot be used on a read-only archive`]);
     sameCounts(counts0, await tableCounts(db.pool, orgSchema));
+  });
+
+  it("up_refuses_an_archive_whose_load_is_in_progress_or_failed", async () => {
+    for (const state of ["loading", "failed"] as const) {
+      errors = [];
+      const orgSchema = newSchema();
+      await createTestArchiveOrg(db.pool, { project: ACME, orgSchema, asOf: AS_OF });
+      await setArchiveLoadState(db.pool, orgSchema, state);
+      const counts0 = await tableCounts(db.pool, orgSchema);
+      expect(await prepareUp(common(orgSchema, ACME), upOptions())).toBe(1);
+      expect(errors.join("\n")).toContain(`orglet reset --org-schema ${orgSchema} --confirm-archive-reset`);
+      expect(errors.join("\n")).toContain(`load state: ${state}`);
+      sameCounts(counts0, await tableCounts(db.pool, orgSchema));
+    }
   });
 
   it("metadata additions reach an archive org as empty columns", async () => {

@@ -5,7 +5,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { dropOrgMode, markArchiveLoaded, quote, readOrgMode, writeOrgMode } from "@orglet/schema";
+import { dropOrgMode, markArchiveLoaded, quote, readOrgMode, setArchiveLoadState, writeOrgMode } from "@orglet/schema";
 import { openTestDb, type TestDb } from "../../../test/db.js";
 import { main } from "./main.js";
 
@@ -105,17 +105,32 @@ describe("check", () => {
     expect((await run())[1]).toBe(`mode: archive (as of ${AS_OF}, not loaded)`);
     expect((await run("--summary"))[1]).toBe(`mode: archive (as of ${AS_OF}, not loaded)`);
     const json = JSON.parse((await run("--json"))[0]!) as { orgMode: unknown };
-    expect(json.orgMode).toEqual({ mode: "archive", asOf: AS_OF, loaded: false });
+    expect(json.orgMode).toEqual({ mode: "archive", asOf: AS_OF, loaded: false, loadState: null });
 
     await markArchiveLoaded(db.pool, s, "2026-03-01T00:00:00.000+0000");
     const all = await run();
     expect(all[1]).toBe(`mode: archive (as of ${AS_OF})`);
     const loaded = JSON.parse((await run("--json", "--summary"))[0]!) as { orgMode: unknown };
-    expect(loaded.orgMode).toEqual({ mode: "archive", asOf: AS_OF, loaded: true });
+    expect(loaded.orgMode).toEqual({ mode: "archive", asOf: AS_OF, loaded: true, loadState: "loaded" });
     for (const flags of [[], ["--summary"], ["--json"]]) {
       const out = (await run(...flags)).join("\n");
       expect(out).not.toContain("SECRET-SOURCE-TEXT");
       expect(out).not.toContain("/secret/blob/root");
     }
+  });
+
+  it("check_reports_a_failed_load", async () => {
+    const s = newSchema();
+    await writeOrgMode(db.pool, s, { mode: "archive", asOf: AS_OF, loadState: "loading" });
+    const run = async (...flags: string[]): Promise<string[]> => {
+      logs = [];
+      expect(await main(["check", "--project", ACME, "--db", db.url, "--org-schema", s, ...flags])).toBe(0);
+      return logs;
+    };
+    expect((await run())[1]).toBe(`mode: archive (as of ${AS_OF}, load in progress)`);
+    await setArchiveLoadState(db.pool, s, "failed");
+    expect((await run())[1]).toContain("load failed");
+    const json = JSON.parse((await run("--json"))[0]!) as { orgMode: { loadState: string } };
+    expect(json.orgMode.loadState).toBe("failed");
   });
 });

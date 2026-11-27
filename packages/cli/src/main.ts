@@ -114,12 +114,16 @@ function modeLine(mode: OrgMode | undefined): string {
   if (mode === undefined) return "mode: unknown (no database reachable)";
   if (mode.mode === "live") return "mode: live";
   const parts = [mode.asOf !== undefined ? `as of ${mode.asOf}` : "no as-of date"];
-  if (mode.loadedAt === undefined) parts.push("not loaded");
+  if (mode.loadState === "loading") parts.push("load in progress");
+  else if (mode.loadState === "failed") parts.push("load failed");
+  else if (mode.loadedAt === undefined) parts.push("not loaded");
   return `mode: archive (${parts.join(", ")})`;
 }
 
-function modeJson(mode: OrgMode | undefined): { mode: string; asOf: string | null; loaded: boolean } | null {
-  return mode === undefined ? null : { mode: mode.mode, asOf: mode.asOf ?? null, loaded: mode.mode === "live" || mode.loadedAt !== undefined };
+function modeJson(mode: OrgMode | undefined): { mode: string; asOf: string | null; loaded: boolean; loadState: string | null } | null {
+  return mode === undefined
+    ? null
+    : { mode: mode.mode, asOf: mode.asOf ?? null, loaded: mode.mode === "live" || mode.loadedAt !== undefined, loadState: mode.loadState ?? null };
 }
 
 async function check(c: Common, flags: { strict: boolean; summary: boolean; json: boolean }): Promise<number> {
@@ -223,6 +227,13 @@ export async function prepareUp(c: Common, opts: UpOptions): Promise<PreparedOrg
     void pool.end().catch(() => {});
     return 1;
   }
+  // Phase 18 D-07/D-08: a load that is running or died half-way cannot be served or resumed; only a reset clears it.
+  if (archive && (mode.loadState === "loading" || mode.loadState === "failed")) {
+    console.error(`error: schema "${c.orgSchema}" is an archive org whose load is in progress or failed (load state: ${mode.loadState}); it cannot be served`);
+    console.error(`reset it with: orglet reset --org-schema ${c.orgSchema} --confirm-archive-reset   then run orglet archive load again (a load cannot be resumed)`);
+    void pool.end().catch(() => {});
+    return 1;
+  }
   // Phase 13 D-06/D-07: a rejected formula roll-up is removed before warnings, prefixes and DDL, so it never gets a column.
   // Phase 17 D-14: an archive org keeps every roll-up as a frozen column instead.
   const loaded = archive ? freezeSchema(build) : admitFormulaRollups(build);
@@ -316,7 +327,9 @@ export async function prepareUp(c: Common, opts: UpOptions): Promise<PreparedOrg
 
 function modeBannerLine(mode: OrgMode): string {
   const parts = [mode.asOf !== undefined ? `as of ${mode.asOf}` : "no as-of date"];
-  if (mode.loadedAt === undefined) parts.push("not loaded");
+  if (mode.loadState === "loading") parts.push("load in progress");
+  else if (mode.loadState === "failed") parts.push("load failed");
+  else if (mode.loadedAt === undefined) parts.push("not loaded");
   return `archive (${parts.join(", ")})`;
 }
 

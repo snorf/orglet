@@ -16,7 +16,7 @@ export function registerMiscRoutes(app: FastifyInstance, ctx: ApiContext): void 
   // Never the blob-store configuration: paths are not for unauthenticated callers (A-5).
   app.get("/orglet/status", (_req, reply) => {
     const m = ctx.orgMode;
-    return reply.send({ mode: m.mode, asOf: m.asOf ?? null, source: m.source ?? null, loadedAt: m.loadedAt ?? null, loaded: m.mode === "live" || m.loadedAt !== undefined });
+    return reply.send({ mode: m.mode, asOf: m.asOf ?? null, source: m.source ?? null, loadedAt: m.loadedAt ?? null, loadState: m.loadState ?? null, loaded: m.mode === "live" || m.loadedAt !== undefined });
   });
 
   app.get("/services/data", (_req, reply) =>
