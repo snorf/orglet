@@ -86,7 +86,7 @@ superseded by FILE-03..FILE-09 below; **FILE-02** stays deferred.
   polymorphic targets) are counted per object and field as `UNSUPPORTED:archive-dangling-reference`
   in the load report and never nulled silently (whether foreign keys exist in archive-mode DDL is a
   discuss-phase decision)
-- [x] **LOAD-07**: The load streams: each CSV is read once, rows are written in batches through a sink
+- [ ] **LOAD-07**: The load streams: each CSV is read once, rows are written in batches through a sink
   with a `COPY` implementation on Postgres and a portable `INSERT` implementation on pglite, and a test
   proves both produce identical tables; memory does not grow with CSV size
 - [ ] **LOAD-08**: The load report lists per object the rows loaded, deleted rows, versions skipped,
@@ -224,7 +224,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LOAD-04 | Phase 18 | Pending |
 | LOAD-05 | Phase 18 | Pending |
 | LOAD-06 | Phase 18 | Pending |
-| LOAD-07 | Phase 18 | Complete |
+| LOAD-07 | Phase 18 | Pending |
 | LOAD-08 | Phase 18 | Pending |
 | ERASE-01 | Phase 19 | Pending |
 | ERASE-02 | Phase 19 | Pending |
