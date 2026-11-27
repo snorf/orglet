@@ -4,6 +4,7 @@
  *   orglet up [--project <dir>] [--port 8080] [--db <url>] [--org-schema org] [--force] [--permissive|--users user:pass,...] [--key-prefixes <file>]
  *   orglet reset [--db <url>] [--org-schema org] [--drop-prefixes] [--confirm-archive-reset]
  *   orglet check [--project <dir>] [--strict] [--summary] [--json]
+ *   orglet archive load --index <url> --store <dir|s3://bucket/prefix> [--s3-endpoint <url>] [--as-of <date>] [--org-id <id>] [--sink auto|copy|insert] [--strict] [--summary] [--json]
  */
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
@@ -13,7 +14,8 @@ import { admitFormulaRollups } from "@orglet/formula";
 import { createPool, databaseUrlFromEnv, migrate, quote, DEFAULT_ORG_SCHEMA, KeyPrefixError, dropKeyPrefixes, dropRollupBackfills, parseKeyPrefixMapping, reconcileKeyPrefixes, readOrgMode, dropOrgMode, ARCHIVE_READER, type OrgMode, type Pool, type ReconcileKeyPrefixesResult } from "@orglet/schema";
 import { bootstrapOrg, customMetadataSummary, DmlEngine, FormulaRegistry, planCustomMetadataSeed, seedCustomMetadata } from "@orglet/engine";
 import { createApiServer, prepareBulk, dropBulkJobs, type ApiOptions, type AuthConfig } from "@orglet/api";
-import { cmdtDriftWarning, customMetadataDrift, openBlobStore, readArchiveIdentity } from "@orglet/archive";
+import { cmdtDriftWarning, customMetadataDrift, loadArchive, openBlobStore, openIndexPool, openObjectStore, parseStoreOption, readArchiveIdentity, type SinkChoice } from "@orglet/archive";
+import { formatLoadReport, formatLoadSummary, summariseLoadReport } from "./load-report.js";
 import { buildCheckReport, formatAreas, formatCensus, formatGroups, formatVerdict, summariseCheckReport } from "./report.js";
 
 const USAGE = `orglet - a self-hosted, Salesforce-compatible org
@@ -22,6 +24,7 @@ Usage:
   orglet up [--project <sfdx-dir>] [--port <n>] [--db <postgres-url>] [--org-schema <name>] [--force] [--users u:p,...] [--key-prefixes <file>]
   orglet check [--project <sfdx-dir>] [--strict] [--summary] [--json]
   orglet reset [--db <postgres-url>] [--org-schema <name>] [--drop-prefixes] [--confirm-archive-reset]
+  orglet archive load --index <url> --store <dir|s3://bucket/prefix> [--s3-endpoint <url>] [--as-of <date>] [--org-id <id>] [--sink auto|copy|insert] [--project <dir>] [--db <url>] [--org-schema <name>] [--strict] [--summary] [--json]
 
 Options:
   --project     SFDX project directory (sfdx-project.json or a folder with objects/). Optional.
@@ -37,9 +40,15 @@ Options:
                   (for example your own org's keyPrefix values); never overrides a persisted assignment
   --drop-prefixes With reset: also forget the org's persisted custom-object and custom-metadata key prefixes
   --confirm-archive-reset  With reset on an archive org: really drop its data and its archive mode (reloading a backup can take hours)
-  --strict      With check: exit 1 if any warning was printed (default: always exit 0); info lines never count
-  --summary     With check: only the census, the verdict and per-area counts; no object, field or rule names and no warning: lines
-  --json        With check: the report as one JSON document on stdout (the summary only with --summary); no warning: lines; printed even with --quiet
+  --index       With archive load: Postgres URL of the Heimdall index database (also ORGLET_ARCHIVE_INDEX_URL, which keeps it out of the process list); only read
+  --store       With archive load: a directory mirroring the backup bucket root, or s3://bucket/prefix
+  --s3-endpoint With archive load: endpoint of an S3-compatible service (credentials come from the AWS SDK default chain only)
+  --as-of       With archive load: load the latest version not after this date or datetime (a bare date means the end of that day, UTC)
+  --org-id      With archive load: the org to load when the index holds several
+  --sink        With archive load: auto (default), copy (real Postgres) or insert (batched INSERT, also works on pglite)
+  --strict      With check or archive load: exit 1 if any warning was printed (default: always exit 0); info lines never count
+  --summary     With check or archive load: only the census, the verdict and per-area counts; no object, field or rule names and no warning: lines
+  --json        With check or archive load: the report as one JSON document on stdout (the summary only with --summary); no warning: lines; printed even with --quiet
   --quiet       Only print errors
 `;
 
@@ -49,6 +58,8 @@ export interface Common {
   project?: string;
   quiet: boolean;
 }
+
+type ParsedValues = Record<string, string | boolean | undefined>;
 
 export interface UpOptions {
   force: boolean;
@@ -355,6 +366,85 @@ async function up(c: Common, port: number, opts: UpOptions): Promise<number> {
   return -1; // keep running
 }
 
+const SINKS: readonly string[] = ["auto", "copy", "insert"];
+
+/** `orglet archive load`: the report holds names and counts only, and nothing here prints a URL (D-15). */
+async function archiveLoad(c: Common, values: ParsedValues): Promise<number> {
+  const indexUrl = typeof values["index"] === "string" ? values["index"] : process.env["ORGLET_ARCHIVE_INDEX_URL"];
+  if (!indexUrl) {
+    console.error("error: archive load needs the Heimdall index database: --index <postgres-url> or ORGLET_ARCHIVE_INDEX_URL");
+    return 1;
+  }
+  if (typeof values["store"] !== "string") {
+    console.error("error: archive load needs --store <directory> or --store s3://bucket/prefix");
+    return 1;
+  }
+  const sinkRaw = typeof values["sink"] === "string" ? values["sink"] : "auto";
+  if (!SINKS.includes(sinkRaw)) {
+    console.error("error: --sink must be auto, copy or insert");
+    return 1;
+  }
+  const flags = { strict: values["strict"] === true, summary: values["summary"] === true, json: values["json"] === true };
+  let location;
+  try {
+    location = parseStoreOption(values["store"], typeof values["s3-endpoint"] === "string" ? values["s3-endpoint"] : undefined);
+  } catch (err) {
+    console.error(`error: ${(err as Error).message}`);
+    return 1;
+  }
+  const build = await loadOrgSchema(c.project ? { projectDir: c.project } : {});
+  const target = createPool(c.db);
+  const index = openIndexPool(indexUrl);
+  target.on("error", () => {});
+  index.on("error", () => {});
+  try {
+    try {
+      await target.query("SELECT 1");
+    } catch {
+      console.error("cannot reach the target Postgres database (--db / ORGLET_DATABASE_URL)");
+      console.error("start one with: docker compose up -d postgres   (or pass --db)");
+      return 1;
+    }
+    try {
+      await index.query("SELECT 1");
+    } catch (err) {
+      const code = (err as { code?: unknown }).code;
+      console.error("error: cannot reach the Heimdall index database (--index / ORGLET_ARCHIVE_INDEX_URL)" + (typeof code === "string" ? ` (${code})` : ""));
+      return 1;
+    }
+    const quietProgress = flags.json || flags.summary;
+    const report = await loadArchive(target, build, {
+      orgSchema: c.orgSchema,
+      index,
+      store: openObjectStore(location),
+      location,
+      ...(typeof values["as-of"] === "string" ? { asOf: values["as-of"] } : {}),
+      ...(typeof values["org-id"] === "string" ? { orgId: values["org-id"] } : {}),
+      sink: sinkRaw as SinkChoice,
+      onObject: (r) => {
+        if (!quietProgress) log(c, `loaded ${r.object}: ${r.loaded} records`);
+      },
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(flags.summary ? summariseLoadReport(report) : report, null, 2));
+    } else if (flags.summary) {
+      for (const l of formatLoadSummary(summariseLoadReport(report))) log(c, l);
+    } else {
+      for (const l of formatLoadReport(report)) log(c, l);
+      for (const w of report.warnings) console.warn(`warning: ${w}`);
+    }
+    if (report.abort) {
+      console.error(`error: ${report.abort.reason}`);
+      if (report.abort.hint === "reset") console.error(`reset with: orglet reset --org-schema ${c.orgSchema} --confirm-archive-reset   then run orglet archive load again (a load cannot be resumed)`);
+      else if (report.abort.hint === "key-prefix") console.error(KEY_PREFIX_HINT);
+    }
+    if (report.state !== "loaded") return 1;
+    return flags.strict && report.warnings.length > 0 ? 1 : 0;
+  } finally {
+    await Promise.all([target.end().catch(() => {}), index.end().catch(() => {})]);
+  }
+}
+
 async function reset(c: Common, dropPrefixes: boolean, confirmArchive: boolean): Promise<number> {
   const pool = createPool(c.db);
   try {
@@ -396,6 +486,12 @@ export async function main(argv: string[]): Promise<number> {
       import: { type: "boolean" },
       users: { type: "string" },
       "key-prefixes": { type: "string" },
+      index: { type: "string" },
+      store: { type: "string" },
+      "s3-endpoint": { type: "string" },
+      "as-of": { type: "string" },
+      "org-id": { type: "string" },
+      sink: { type: "string" },
       "drop-prefixes": { type: "boolean" },
       "confirm-archive-reset": { type: "boolean" },
       quiet: { type: "boolean" },
@@ -411,6 +507,12 @@ export async function main(argv: string[]): Promise<number> {
     return command ? 0 : 1;
   }
   const c = common(values);
+  if (command === "archive") {
+    if (positionals[1] === "load") return archiveLoad(c, values);
+    console.error(`unknown archive command: ${positionals[1] ?? "(none)"}\n`);
+    console.log(USAGE);
+    return 1;
+  }
   switch (command) {
     case "up": {
       const port = Number(values.port ?? process.env["PORT"] ?? 8080);
