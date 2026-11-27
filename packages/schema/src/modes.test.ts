@@ -44,6 +44,16 @@ describe("org mode", () => {
     expect(await readOrgMode(testDb.pool, org)).toEqual({ mode: "archive", asOf: "2026-02-28T00:00:00.000+0000", source: "acme fixture", blobStore });
   });
 
+  it("an_s3_blob_store_config_round_trips_without_credentials", async () => {
+    const org = freshOrg();
+    const blobStore = { kind: "s3" as const, bucket: "b", prefix: "p", endpoint: "http://127.0.0.1:9000" };
+    await writeOrgMode(testDb.pool, org, { mode: "archive", blobStore });
+    expect((await readOrgMode(testDb.pool, org)).blobStore).toEqual(blobStore);
+    const tainted = { ...blobStore, secretAccessKey: "do-not-keep" };
+    await testDb.pool.query(`UPDATE "_orglet"."org_mode" SET blob_store = $2 WHERE org_schema = $1`, [org, JSON.stringify(tainted)]);
+    expect((await readOrgMode(testDb.pool, org)).blobStore).toEqual(blobStore);
+  });
+
   it("keeps one row per org_schema and leaves other orgs live", async () => {
     const a = freshOrg();
     const b = freshOrg();

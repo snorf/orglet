@@ -12,7 +12,7 @@ export class FsBlobStore implements BlobStore {
   readonly kind = "external" as const;
   private readonly base: string;
 
-  constructor(config: BlobStoreConfig) {
+  constructor(config: Extract<BlobStoreConfig, { kind: "fs" }>) {
     if (!isAbsolute(config.root)) throw new Error(`blob store root must be an absolute directory: ${config.root}`);
     const prefix = config.prefix ?? "";
     if (isAbsolute(prefix) || prefix.split(/[/\\]/).includes("..")) throw new Error(`blob store prefix must be relative and stay below the root: ${prefix}`);

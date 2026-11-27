@@ -8,7 +8,7 @@ import { quote, type BlobStoreConfig, type Pool } from "@orglet/schema";
 
 const FIXTURE_ROOT = fileURLToPath(new URL("../examples/acme-archive/store/", import.meta.url));
 
-export const FIXTURE_STORE: BlobStoreConfig = {
+export const FIXTURE_STORE: Extract<BlobStoreConfig, { kind: "fs" }> = {
   kind: "fs",
   root: FIXTURE_ROOT.length > 1 && FIXTURE_ROOT.endsWith("/") ? FIXTURE_ROOT.slice(0, -1) : FIXTURE_ROOT,
   prefix: "OrgId=00D000000000001EAA/Period=0",

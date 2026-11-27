@@ -9,14 +9,22 @@ import { ensureInternalSchema } from "./internal.js";
 
 export type OrgModeName = "live" | "archive";
 
-/** Where an archive org's file bytes live (Phase 17 D-21). Never credentials. Phase 18 adds an S3 kind. */
-export interface BlobStoreConfig {
-  kind: "fs";
-  /** Absolute directory. */
-  root: string;
-  /** Key prefix below root, e.g. `OrgId=00D.../Period=0`. */
-  prefix?: string;
-}
+/** Where an archive org's file bytes live (Phase 17 D-21): a local directory or an S3-compatible bucket (Phase 18). Never credentials. */
+export type BlobStoreConfig =
+  | {
+      kind: "fs";
+      /** Absolute directory. */
+      root: string;
+      /** Key prefix below root, e.g. `OrgId=00D.../Period=0`. */
+      prefix?: string;
+    }
+  | {
+      kind: "s3";
+      bucket: string;
+      prefix?: string;
+      /** S3-compatible endpoint URL without credentials (D-02, D-03). */
+      endpoint?: string;
+    };
 
 /** Phase 18 D-07: absent on the row means created and never loaded. */
 export type ArchiveLoadState = "loading" | "failed" | "loaded";
@@ -80,8 +88,19 @@ async function tableExists(db: Queryable): Promise<boolean> {
 function parseBlobStore(value: unknown): BlobStoreConfig | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const v = value as Record<string, unknown>;
-  if (v.kind !== "fs" || typeof v.root !== "string") return undefined;
   if (v.prefix !== undefined && typeof v.prefix !== "string") return undefined;
+  if (v.kind === "s3") {
+    if (typeof v.bucket !== "string") return undefined;
+    if (v.endpoint !== undefined && typeof v.endpoint !== "string") return undefined;
+    // Copy only known keys: nothing credential-like survives a round trip (D-03).
+    return {
+      kind: "s3",
+      bucket: v.bucket,
+      ...(typeof v.prefix === "string" ? { prefix: v.prefix } : {}),
+      ...(typeof v.endpoint === "string" ? { endpoint: v.endpoint } : {}),
+    };
+  }
+  if (v.kind !== "fs" || typeof v.root !== "string") return undefined;
   return typeof v.prefix === "string" ? { kind: "fs", root: v.root, prefix: v.prefix } : { kind: "fs", root: v.root };
 }
 
