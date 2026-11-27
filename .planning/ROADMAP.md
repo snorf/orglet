@@ -133,7 +133,7 @@ Plans:
 **Plans**: 9 plans in 4 waves
 Plans:
 - [ ] 18-01-PLAN.md — Dependencies, day-1 COPY spike, load state in the mode row, up refuses loading/failed, check/status report it
-- [ ] 18-02-PLAN.md — Lenient archiveCoerce and the per-CSV column plan (matched, derived, lacking)
+- [x] 18-02-PLAN.md — Lenient archiveCoerce and the per-CSV column plan (matched, derived, lacking)
 - [ ] 18-03-PLAN.md — Index reader: winner cursor with the documented tie order, org id, key-prefix pre-flight, second-pglite index helper
 - [ ] 18-04-PLAN.md — Dangling-reference census and blob check (merge-join over the files/ listing)
 - [ ] 18-05-PLAN.md — Guarded streaming CSV reader (csv-parse) with differential and back-pressure tests
@@ -200,7 +200,7 @@ Plans:
 | 15. Files Model | v1.2 | 10/10 | Complete    | 2026-11-04 |
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
 | 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete    | 2026-11-21 |
-| 18. Archive Loader | v1.2 | 0/0 | Not started | - |
+| 18. Archive Loader | v1.2 | 1/9 | In Progress|  |
 | 19. Erasure | v1.2 | 0/0 | Not started | - |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
 | 21. Archive Acceptance | v1.2 | 0/0 | Not started | - |
