@@ -19,7 +19,7 @@ const byName = (a: { name: string }, b: { name: string }): number => (a.name < b
  */
 export async function danglingReferenceCensus(db: Queryable, schema: OrgSchema, orgSchema: string): Promise<DanglingCount[]> {
   const out: DanglingCount[] = [];
-  const objects = schema.list().filter((o) => !o.customMetadata).sort(byName);
+  const objects = [...schema.objects.values()].filter((o) => !o.customMetadata).sort(byName);
   for (const obj of objects) {
     const fields = obj.fields.filter((f) => (f.type === "Lookup" || f.type === "MasterDetail") && !isVirtual(f) && (f.referenceTo?.length ?? 0) > 0).sort(byName);
     for (const field of fields) {

@@ -56,7 +56,7 @@ describe("dangling reference census", () => {
     const { orgSchema, schema } = await fresh();
     await insertRows(db.pool, orgSchema, "account", [{ id: ACCOUNT, isdeleted: false }]);
     await insertRows(db.pool, orgSchema, "contact", contactsFor([ACCOUNT, ABSENT, null]));
-    const hidden = { list: () => schema.list(), getObject: (n: string) => (n.toLowerCase() === "account" ? undefined : schema.getObject(n)) } as unknown as OrgSchema;
+    const hidden = { objects: schema.objects, getObject: (n: string) => (n.toLowerCase() === "account" ? undefined : schema.getObject(n)) } as unknown as OrgSchema;
 
     const census = await danglingReferenceCensus(db.pool, hidden, orgSchema);
     expect(census).toContainEqual({ object: "Contact", field: "AccountId", count: 2 });
