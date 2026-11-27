@@ -1,16 +1,21 @@
 /** Archive load against examples/acme-archive: the index lives in its own pglite instance, the target is the ordinary test database. */
 import { randomBytes } from "node:crypto";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DmlEngine, runQuery } from "@orglet/engine";
 import { freezeSchema, loadOrgSchema, type OrgSchema } from "@orglet/metadata";
-import { ARCHIVE_READER, columnName, dropOrgMode, isVirtual, normalizeId, quote, readOrgMode, tableName } from "@orglet/schema";
+import { ARCHIVE_READER, columnName, dropOrgMode, isVirtual, normalizeId, quote, readOrgMode, reconcileKeyPrefixes, tableName, toCaseSafeId } from "@orglet/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dropTestArchiveOrg } from "../../../test/archive.js";
 import { openTestDb, usingPglite, type TestDb } from "../../../test/db.js";
 import { FIXTURE_ORG_ID, FIXTURE_STORE_ROOT, openFixtureIndex } from "../../../test/heimdall.js";
+import { parseBulkCsv, type BulkCsv } from "./csv.js";
 import { epochSeconds } from "./keys.js";
 import { loadArchive, type LoadOptions, type LoadReport } from "./load.js";
 import { FsObjectStore, blobStoreConfigFor, type StoreLocation } from "./objectstore.js";
+import { streamWinners, type IndexWinner } from "./select.js";
 
 const ACME = fileURLToPath(new URL("../../../examples/acme/", import.meta.url));
 const location: StoreLocation = { kind: "fs", root: FIXTURE_STORE_ROOT };
@@ -215,5 +220,299 @@ describe("archive load of examples/acme-archive", () => {
     expect(a.sink).toBe("copy");
     expect(b.sink).toBe("insert");
     expect(await tableHashes(A)).toEqual(await tableHashes(B));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Aborts, refusals and adversarial values. Every case edits a private copy of the fixture store.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+function writeBulkCsv(header: readonly string[], rows: readonly (readonly string[])[]): string {
+  const cell = (c: string): string => (/[,"\n]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c);
+  return [header, ...rows].map((r) => `${r.map(cell).join(",")}\n`).join("");
+}
+
+async function winnersOf(db: TestDb, object: string): Promise<IndexWinner[]> {
+  const out: IndexWinner[] = [];
+  for await (const w of streamWinners(db.pool, FIXTURE_ORG_ID, undefined)) if (w.objectName === object) out.push(w);
+  return out;
+}
+
+async function pathOf(db: TestDb, csvId: number): Promise<string> {
+  const r = await db.pool.query<{ s3path: string }>("SELECT s3path FROM csvfiles WHERE csv_id = $1", [csvId]);
+  return r.rows[0]?.s3path ?? "";
+}
+
+/** Rows of a fixture CSV that are the winning version of a record, with their position in `rows`. */
+function winnerRowIndexes(csv: BulkCsv, winners: IndexWinner[]): number[] {
+  const id = csv.header.indexOf("Id");
+  const ms = csv.header.indexOf("SystemModstamp");
+  const byId = new Map(winners.map((w) => [w.id.slice(0, 15), w.version] as const));
+  const out: number[] = [];
+  csv.rows.forEach((r, i) => {
+    const version = byId.get((r[id] ?? "").slice(0, 15));
+    if (version !== undefined && epochSeconds(r[ms] ?? "") === version) out.push(i);
+  });
+  return out;
+}
+
+interface Candidate {
+  csvId: number;
+  key: string;
+  winners: IndexWinner[];
+  csv: BulkCsv;
+}
+
+/** Fixture CSVs of an object that hold at least one winner, most winners first. */
+async function candidates(object: string): Promise<Candidate[]> {
+  const byCsv = new Map<number, IndexWinner[]>();
+  for (const w of await winnersOf(index, object)) {
+    if (w.csvId === null) continue;
+    byCsv.set(w.csvId, [...(byCsv.get(w.csvId) ?? []), w]);
+  }
+  const out: Candidate[] = [];
+  for (const [csvId, winners] of byCsv) {
+    const key = await pathOf(index, csvId);
+    out.push({ csvId, key, winners, csv: parseBulkCsv(await readFile(join(FIXTURE_STORE_ROOT, key), "utf8")) });
+  }
+  return out.sort((a, b) => b.winners.length - a.winners.length || a.csvId - b.csvId);
+}
+
+describe("archive load aborts and refusals", () => {
+  const dirs: string[] = [];
+
+  async function copyOfStore(): Promise<{ dir: string; store: FsObjectStore; location: StoreLocation }> {
+    const dir = await mkdtemp(join(tmpdir(), "orglet-load-"));
+    dirs.push(dir);
+    await cp(FIXTURE_STORE_ROOT, dir, { recursive: true });
+    return { dir, store: new FsObjectStore(dir), location: { kind: "fs", root: dir } };
+  }
+
+  afterAll(async () => {
+    for (const d of dirs) await rm(d, { recursive: true, force: true });
+  });
+
+  async function expectFailed(S: string, report: LoadReport): Promise<void> {
+    expect(report.state).toBe("failed");
+    expect(report.abort?.hint).toBe("reset");
+    const mode = await readOrgMode(target.pool, S);
+    expect(mode.loadState).toBe("failed");
+    expect(mode.loadedAt).toBeUndefined();
+  }
+
+  it("a_csv_missing_from_the_store_aborts_and_leaves_the_org_failed", async () => {
+    const S = freshSchema();
+    const copy = await copyOfStore();
+    const [pick] = await candidates("Contact");
+    expect(pick).toBeDefined();
+    if (!pick) return;
+    await rm(join(copy.dir, pick.key));
+    const report = await runLoad(S, copy);
+    await expectFailed(S, report);
+    expect(report.abort?.reason).toContain("Contact");
+    expect(report.abort?.reason).toContain(pick.key);
+  });
+
+  it("a_truncated_csv_aborts_naming_object_and_key", async () => {
+    const S = freshSchema();
+    const copy = await copyOfStore();
+    const [pick] = await candidates("Account");
+    if (!pick) throw new Error("no Account CSV");
+    const path = join(copy.dir, pick.key);
+    const buf = await readFile(path);
+    await writeFile(path, buf.subarray(0, buf.length - 1 - 5));
+    const report = await runLoad(S, copy);
+    await expectFailed(S, report);
+    expect(report.abort?.reason).toContain("cannot be read to its end");
+    expect(report.abort?.reason).toContain(pick.key);
+  });
+
+  it("a_record_the_index_promises_but_the_csv_lacks_aborts", async () => {
+    const S = freshSchema();
+    const copy = await copyOfStore();
+    const [pick] = await candidates("Account");
+    if (!pick) throw new Error("no Account CSV");
+    const drop = winnerRowIndexes(pick.csv, pick.winners)[0];
+    expect(drop).toBeDefined();
+    await writeFile(join(copy.dir, pick.key), writeBulkCsv(pick.csv.header, pick.csv.rows.filter((_, i) => i !== drop)));
+    const report = await runLoad(S, copy);
+    await expectFailed(S, report);
+    expect(report.abort?.reason).toContain("records the index lists are missing");
+  });
+
+  it("a_non_empty_target_is_refused_before_anything_is_written", async () => {
+    const S = freshSchema();
+    await target.pool.query(`CREATE SCHEMA ${quote(S)}`);
+    await target.pool.query(`CREATE TABLE ${quote(S)}.keep_me (a int)`);
+    const report = await runLoad(S);
+    expect(report.state).toBe("refused");
+    expect(report.abort?.hint).toBe("reset");
+    expect((await readOrgMode(target.pool, S)).mode).toBe("live");
+    expect(await baseTables(S)).toEqual(["keep_me"]);
+  });
+
+  it("a_key_prefix_conflict_aborts_before_any_table_or_row_exists", async () => {
+    const S = freshSchema();
+    const observed = await index.pool.query<{ p: string }>("SELECT DISTINCT left(id, 3) AS p FROM objects WHERE object_name = 'Project__c'");
+    const other = observed.rows.some((r) => r.p === "a9Z") ? "a9Y" : "a9Z";
+    await reconcileKeyPrefixes(target.pool, await frozen(), { orgSchema: S, mapping: { Project__c: other } });
+    const report = await runLoad(S);
+    expect(report.state).toBe("refused");
+    expect(report.abort?.hint).toBe("key-prefix");
+    expect(await baseTables(S)).toEqual([]);
+    expect((await readOrgMode(target.pool, S)).mode).toBe("live");
+  });
+
+  it("an_index_with_two_org_ids_is_refused_without_org_id", async () => {
+    const S = freshSchema();
+    const two = await openFixtureIndex();
+    try {
+      await two.pool.query(`INSERT INTO objects (id, period, version, org_id, object_name, name) VALUES ('001000000000099AAA', 2601, 1, '00D000000000002EAA', 'Account', 'x')`);
+      const report = await runLoad(S, { index: two.pool });
+      expect(report.state).toBe("refused");
+      expect(report.abort?.reason).toContain("2 org ids");
+      expect(await baseTables(S)).toEqual([]);
+    } finally {
+      await two.close();
+    }
+  });
+
+  it("values_the_schema_cannot_hold_are_counted_and_never_echoed", async () => {
+    const S = freshSchema();
+    const copy = await copyOfStore();
+    const schema = await frozen();
+    const contact = schema.getObject("Contact");
+    const [pick] = await candidates("Contact");
+    if (!pick || !contact) throw new Error("no Contact CSV");
+    const rows = winnerRowIndexes(pick.csv, pick.winners);
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    const header = pick.csv.header;
+    const dateCol = header.indexOf("Birthdate");
+    const picklist = contact.fields.find((f) => f.type === "Picklist" && (f.picklist?.values.length ?? 0) > 0 && header.includes(f.name));
+    expect(dateCol).toBeGreaterThanOrEqual(0);
+    expect(picklist).toBeDefined();
+    if (!picklist) return;
+    const pickCol = header.indexOf(picklist.name);
+    const idCol = header.indexOf("Id");
+    const [dateRow, pickRow, idRow] = rows as [number, number, number];
+    const edited = pick.csv.rows.map((r) => [...r, "SENTINEL-l3g"]);
+    edited[dateRow]![dateCol] = "SENTINEL-d4t3";
+    edited[pickRow]![pickCol] = "SENTINEL-p1ck";
+    const badId = `${(edited[idRow]![idCol] ?? "").slice(0, 15)}x`;
+    edited[idRow]![idCol] = badId;
+    await writeFile(join(copy.dir, pick.key), writeBulkCsv([...header, "Legacy_Col__c"], edited));
+    const dateRowId = pick.csv.rows[dateRow]![idCol] ?? "";
+    const pickRowId = pick.csv.rows[pickRow]![idCol] ?? "";
+
+    const report = await runLoad(S, copy);
+    expect(report.state).toBe("loaded");
+    expect(report.totals.loaded).toBe(67);
+    expect(report.totals.rejected).toBe(1);
+
+    const uncoercible = report.diagnostics.filter((d) => d.area === "archive-uncoercible" && d.object === "Contact" && d.field === "Birthdate");
+    expect(uncoercible).toHaveLength(1);
+    expect(uncoercible[0]?.message).toContain("1 cells");
+    const column = report.diagnostics.filter((d) => d.area === "archive-column" && d.object === "Contact" && d.field === "Legacy_Col__c");
+    expect(column).toHaveLength(1);
+    expect(column[0]?.message).toContain(`${rows.length - 1} loaded rows`);
+    const rejected = report.diagnostics.filter((d) => d.area === "archive-row-rejected" && d.object === "Contact");
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]?.message).toContain("1 rows");
+    expect(report.info.some((i) => i.area === "archive-picklist-value" && i.object === "Contact" && i.field === picklist.name)).toBe(true);
+
+    const from = `${quote(S)}.${quote(tableName(contact))}`;
+    const dateStored = await target.pool.query<{ v: string | null }>(`SELECT ${quote(columnName(contact.fields.find((f) => f.name === "Birthdate")!))} AS v FROM ${from} WHERE "id" = $1`, [normalizeId(dateRowId)]);
+    expect(dateStored.rows).toHaveLength(1);
+    expect(dateStored.rows[0]?.v).toBeNull();
+    const pickStored = await target.pool.query<{ v: string | null }>(`SELECT ${quote(columnName(picklist))} AS v FROM ${from} WHERE "id" = $1`, [normalizeId(pickRowId)]);
+    expect(pickStored.rows[0]?.v).toBe("SENTINEL-p1ck");
+
+    const json = JSON.stringify(report);
+    expect(json).not.toContain("SENTINEL");
+    const org = FIXTURE_ORG_ID.slice(0, 15);
+    const ids = await index.pool.query<{ id: string }>("SELECT DISTINCT id FROM objects");
+    for (const { id } of ids.rows) {
+      if (id.slice(0, 15) === org) continue;
+      for (const form of new Set([id, id.slice(0, 15), toCaseSafeId(id.slice(0, 15))])) expect(json).not.toContain(form);
+    }
+  });
+
+  it("winner_without_csv_id_aborts_the_load_before_commit", async () => {
+    const S = freshSchema();
+    const broken = await openFixtureIndex();
+    try {
+      const [victim] = await winnersOf(broken, "Account");
+      if (!victim) throw new Error("no Account winner");
+      await broken.pool.query("UPDATE objects SET csv_id = NULL WHERE object_name = 'Account' AND id = $1 AND version = $2", [victim.id, victim.version]);
+      const report = await runLoad(S, { index: broken.pool });
+      await expectFailed(S, report);
+      expect(report.abort?.reason).toContain("Account");
+      expect(report.abort?.reason).toContain("1 records whose latest version has no CSV file in the index");
+      expect(report.abort?.reason).not.toContain(victim.id.slice(0, 15));
+      const n = await target.pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM ${quote(S)}.${quote(tableName((await frozen()).getObject("Account")!))}`);
+      expect(Number(n.rows[0]?.n)).toBe(0);
+    } finally {
+      await broken.close();
+    }
+  });
+
+  it("multiple_rows_for_a_winner_without_modstamp_abort_the_load", async () => {
+    const S = freshSchema();
+    const copy = await copyOfStore();
+    const [pick] = await candidates("Contact");
+    if (!pick) throw new Error("no Contact CSV");
+    const ms = pick.csv.header.indexOf("SystemModstamp");
+    const winnerRow = pick.csv.rows[winnerRowIndexes(pick.csv, pick.winners)[0]!]!;
+    const strip = (r: readonly string[]): string[] => r.filter((_, i) => i !== ms);
+    const rows = [...pick.csv.rows.map(strip), strip(winnerRow)];
+    await writeFile(join(copy.dir, pick.key), writeBulkCsv(strip(pick.csv.header), rows));
+    const report = await runLoad(S, copy);
+    await expectFailed(S, report);
+    expect(report.abort?.reason).toContain("Contact");
+    expect(report.abort?.reason).toContain(pick.key);
+    expect(report.abort?.reason).toContain("the version cannot be verified");
+    const n = await target.pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM ${quote(S)}.${quote(tableName((await frozen()).getObject("Contact")!))}`);
+    expect(Number(n.rows[0]?.n)).toBe(0);
+    expect(report.info.some((i) => i.area === "archive-no-modstamp")).toBe(false);
+  });
+
+  it("a_csv_without_modstamp_holding_each_winner_once_still_loads", async () => {
+    const S = freshSchema();
+    const copy = await copyOfStore();
+    const once = (await candidates("Contact")).filter((c) => {
+      const id = c.csv.header.indexOf("Id");
+      const ids = c.csv.rows.map((r) => (r[id] ?? "").slice(0, 15));
+      return new Set(ids).size === ids.length;
+    });
+    const pick = once[0];
+    expect(pick).toBeDefined();
+    if (!pick) return;
+    const ms = pick.csv.header.indexOf("SystemModstamp");
+    const strip = (r: readonly string[]): string[] => r.filter((_, i) => i !== ms);
+    await writeFile(join(copy.dir, pick.key), writeBulkCsv(strip(pick.csv.header), pick.csv.rows.map(strip)));
+    const report = await runLoad(S, copy);
+    expect(report.state).toBe("loaded");
+    expect(report.totals.loaded).toBe(68);
+    const noMs = report.info.filter((i) => i.area === "archive-no-modstamp");
+    expect(noMs).toHaveLength(1);
+    expect(noMs[0]?.object).toBe("Contact");
+    expect(noMs[0]?.message).toContain(pick.key);
+    expect(report.diagnostics.filter((d) => ["archive-column", "archive-uncoercible", "archive-row-rejected"].includes(d.area))).toEqual([]);
+  });
+
+  it("the_abort_report_carries_no_cell_value", async () => {
+    const S = freshSchema();
+    const copy = await copyOfStore();
+    const [pick] = await candidates("Account");
+    if (!pick) throw new Error("no Account CSV");
+    const rows = pick.csv.rows.map((r) => [...r]);
+    const last = rows[rows.length - 1]!;
+    last[last.length - 1] = "SENTINEL-tr7";
+    const text = writeBulkCsv(pick.csv.header, rows);
+    // Cut inside the sentinel cell: drop the newline and the last four characters of the cell.
+    await writeFile(join(copy.dir, pick.key), text.slice(0, text.length - 5));
+    const report = await runLoad(S, copy);
+    await expectFailed(S, report);
+    expect(JSON.stringify(report)).not.toContain("SENTINEL");
   });
 });
