@@ -29,7 +29,7 @@ rather than faked.
 
 Milestone: v1.2 "archive mode" (previous: v1.1 shipped 2026-11-01, archive in milestones/)
 Phase: 18 (archive-loader) — EXECUTING
-Plan: 5 of 9
+Plan: 9 of 9
 Status: Ready to execute
 Last activity: 2026-11-27
 
