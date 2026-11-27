@@ -5,7 +5,8 @@
 import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
-import type { Readable } from "node:stream";
+import { Readable } from "node:stream";
+import type * as S3Sdk from "@aws-sdk/client-s3";
 import type { BlobStoreConfig } from "@orglet/schema";
 
 export class ObjectNotFoundError extends Error {
@@ -113,7 +114,80 @@ export function blobStoreConfigFor(location: StoreLocation, orgId: string): Blob
   };
 }
 
+type S3Module = typeof S3Sdk;
+
+function isNotFound(err: unknown): boolean {
+  const e = err as { name?: string; $metadata?: { httpStatusCode?: number } };
+  return e.name === "NoSuchKey" || e.$metadata?.httpStatusCode === 404;
+}
+
+/**
+ * S3-compatible store. The SDK is loaded on first use so directory stores never pay for it. Credentials come only from the SDK default
+ * chain (D-03); nothing here accepts, stores or prints them.
+ */
+export class S3ObjectStore implements ObjectStore {
+  readonly kind = "s3" as const;
+  private client: Promise<{ sdk: S3Module; client: InstanceType<S3Module["S3Client"]> }> | undefined;
+
+  constructor(private readonly config: { bucket: string; prefix: string; endpoint?: string }) {}
+
+  private sdk() {
+    this.client ??= (async () => {
+      const sdk = await import("@aws-sdk/client-s3");
+      return {
+      sdk,
+      client: new sdk.S3Client({
+        region: process.env["AWS_REGION"] ?? "us-east-1",
+        ...(this.config.endpoint
+          ? { endpoint: this.config.endpoint, forcePathStyle: true, responseChecksumValidation: "WHEN_REQUIRED" as const, requestChecksumCalculation: "WHEN_REQUIRED" as const }
+          : {}),
+      }),
+      };
+    })();
+    return this.client;
+  }
+
+  private full(key: string): string {
+    return this.config.prefix ? `${this.config.prefix}/${key}` : key;
+  }
+
+  /** Object stream and byte length; ObjectNotFoundError when the key is absent. */
+  async openWithSize(key: string): Promise<{ stream: Readable; size: number }> {
+    const { sdk, client } = await this.sdk();
+    try {
+      const out = await client.send(new sdk.GetObjectCommand({ Bucket: this.config.bucket, Key: this.full(key) }));
+      if (!(out.Body instanceof Readable)) throw new Error("s3 store: GetObject returned no stream");
+      return { stream: out.Body, size: out.ContentLength ?? 0 };
+    } catch (err) {
+      if (isNotFound(err)) throw new ObjectNotFoundError(key);
+      if (err instanceof Error && err.message.startsWith("s3 store:")) throw err;
+      throw new Error(`s3 store: GetObject failed (${(err as { name?: string }).name ?? "error"})`);
+    }
+  }
+
+  async open(key: string): Promise<Readable> {
+    return (await this.openWithSize(key)).stream;
+  }
+
+  async *list(prefix: string): AsyncIterable<string> {
+    const { sdk, client } = await this.sdk();
+    const strip = this.config.prefix ? `${this.config.prefix}/` : "";
+    let token: string | undefined;
+    do {
+      let page;
+      try {
+        page = await client.send(new sdk.ListObjectsV2Command({ Bucket: this.config.bucket, Prefix: this.full(prefix), ...(token ? { ContinuationToken: token } : {}) }));
+      } catch (err) {
+        throw new Error(`s3 store: ListObjectsV2 failed (${(err as { name?: string }).name ?? "error"})`);
+      }
+      const keys = (page.Contents ?? []).map((o) => o.Key ?? "").filter((k) => k !== "");
+      for (const k of keys) yield k.startsWith(strip) ? k.slice(strip.length) : k;
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+  }
+}
+
 export function openObjectStore(location: StoreLocation): ObjectStore {
   if (location.kind === "fs") return new FsObjectStore(location.root);
-  throw new Error("s3 store not available yet");
+  return new S3ObjectStore({ bucket: location.bucket, prefix: location.prefix, ...(location.endpoint ? { endpoint: location.endpoint } : {}) });
 }

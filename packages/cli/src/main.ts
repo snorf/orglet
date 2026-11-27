@@ -13,7 +13,7 @@ import { admitFormulaRollups } from "@orglet/formula";
 import { createPool, databaseUrlFromEnv, migrate, quote, DEFAULT_ORG_SCHEMA, KeyPrefixError, dropKeyPrefixes, dropRollupBackfills, parseKeyPrefixMapping, reconcileKeyPrefixes, readOrgMode, dropOrgMode, ARCHIVE_READER, type OrgMode, type Pool, type ReconcileKeyPrefixesResult } from "@orglet/schema";
 import { bootstrapOrg, customMetadataSummary, DmlEngine, FormulaRegistry, planCustomMetadataSeed, seedCustomMetadata } from "@orglet/engine";
 import { createApiServer, prepareBulk, dropBulkJobs, type ApiOptions, type AuthConfig } from "@orglet/api";
-import { cmdtDriftWarning, customMetadataDrift, FsBlobStore, readArchiveIdentity } from "@orglet/archive";
+import { cmdtDriftWarning, customMetadataDrift, openBlobStore, readArchiveIdentity } from "@orglet/archive";
 import { buildCheckReport, formatAreas, formatCensus, formatGroups, formatVerdict, summariseCheckReport } from "./report.js";
 
 const USAGE = `orglet - a self-hosted, Salesforce-compatible org
@@ -309,7 +309,7 @@ export async function prepareUp(c: Common, opts: UpOptions): Promise<PreparedOrg
       mode: "archive",
       customMetadata: cmdt,
       ...(mode.asOf !== undefined ? { asOf: mode.asOf } : {}),
-      ...(mode.blobStore ? { blobs: new FsBlobStore(mode.blobStore) } : {}),
+      ...(mode.blobStore ? { blobs: openBlobStore(mode.blobStore) } : {}),
     });
     for (const w of engine.warnings) console.warn(`warning: ${w}`);
     organizationId = identity.organizationId;

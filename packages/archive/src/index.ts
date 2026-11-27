@@ -10,3 +10,6 @@ export type { CsvFileRow, ObjectRow, BackupRunRow, BackupRunStatus, IndexRows } 
 export { ArchiveOrgError, cmdtDriftWarning, createArchiveOrg, customMetadataDrift, readArchiveIdentity } from "./org.js";
 export type { ArchiveIdentity, CreateArchiveOrgOptions, CreateArchiveOrgResult } from "./org.js";
 export { FsBlobStore } from "./fsblobs.js";
+export { FsObjectStore, ObjectNotFoundError, S3ObjectStore, blobStoreConfigFor, normalizeS3Path, openObjectStore, parseStoreOption } from "./objectstore.js";
+export type { ObjectStore, StoreLocation } from "./objectstore.js";
+export { S3BlobStore, openBlobStore } from "./s3blobs.js";
