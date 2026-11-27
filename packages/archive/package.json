@@ -10,13 +10,22 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -b"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1178.0",
+    "@orglet/engine": "workspace:*",
     "@orglet/metadata": "workspace:*",
     "@orglet/schema": "workspace:*",
-    "@orglet/engine": "workspace:*"
+    "csv-parse": "^7.0.3",
+    "pg-copy-streams": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "@types/pg-copy-streams": "^1.2.5"
   }
 }
