@@ -140,7 +140,7 @@ Plans:
 - [x] 18-06-PLAN.md — Object store (directory and S3-compatible), S3BlobStore for up, in-process S3 stub
 - [x] 18-07-PLAN.md — COPY and INSERT sinks with the identical-tables test (Postgres)
 - [x] 18-08-PLAN.md — loadArchive orchestration, value-free LoadReport, fixture/abort/adversarial integration tests
-- [ ] 18-09-PLAN.md — `orglet archive load` CLI with check-like report modes, no-leak test, README
+- [x] 18-09-PLAN.md — `orglet archive load` CLI with check-like report modes, no-leak test, README
 **Notes**: Day-1 spike: probe `COPY` on pglite (D3, re-run on 0.5.15) before planning sinks; the sink interface with two implementations is the agreed fallback. Discuss-phase decision: the foreign-key policy of D2 decides how LOAD-06 is detected (post-load anti-join census versus pre-commit audit) and whether stub rows exist; version retention is latest-only (D5). Also open: stage-then-merge, CSV parser choice, lenient coercer.
 
 ### Phase 19: Erasure
@@ -200,7 +200,7 @@ Plans:
 | 15. Files Model | v1.2 | 10/10 | Complete    | 2026-11-04 |
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
 | 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete    | 2026-11-21 |
-| 18. Archive Loader | v1.2 | 8/9 | In Progress|  |
+| 18. Archive Loader | v1.2 | 9/9 | In Progress|  |
 | 19. Erasure | v1.2 | 0/0 | Not started | - |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
 | 21. Archive Acceptance | v1.2 | 0/0 | Not started | - |

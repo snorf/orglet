@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.2
 milestone_name: archive mode
 status: executing
-stopped_at: Completed 18-08-PLAN.md
-last_updated: "2026-11-27T17:06:49.735Z"
+stopped_at: Completed 18-09-PLAN.md
+last_updated: "2026-11-27T17:17:22.611Z"
 last_activity: 2026-11-27
 progress:
   total_phases: 11
   completed_phases: 3
   total_plans: 35
-  completed_plans: 34
+  completed_plans: 35
   percent: 43
 ---
 
@@ -30,7 +30,7 @@ rather than faked.
 Milestone: v1.2 "archive mode" (previous: v1.1 shipped 2026-11-01, archive in milestones/)
 Phase: 18 (archive-loader) — EXECUTING
 Plan: 9 of 9
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-11-27
 
 Progress: [████░░░░░░] 43% (v1.2: 3 of 7 phases)
@@ -178,6 +178,7 @@ Progress: [████░░░░░░] 43% (v1.2: 3 of 7 phases)
 | Phase 18 P01 | 15min | 3 tasks | 12 files |
 | Phase 18 P06 | 20min | 2 tasks | 11 files |
 | Phase 18 P08 | 25min | 3 tasks | 3 files |
+| Phase 18 P09 | 35min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -207,6 +208,7 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 - [Phase 17]: 17-10: archive-readonly conformance leg proves both SDKs surface the read-only code with one request per refused call; prepare.mjs refuses empty ORG_SCHEMA
 - [Phase 18]: Archive load state is a nullable org_mode.load_state column (NULL never loaded); readOrgMode tolerates Phase 17 tables via to_jsonb
 - [Phase 18]: Load failures after the first createArchiveOrg write are state failed, before it refused
+- [Phase 18]: archive load prints connection failures as fixed text plus pg error code, never URLs
 
 ### Pending Todos
 
@@ -231,6 +233,6 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 
 ## Session Continuity
 
-Last session: 2026-11-27T17:06:49.732Z
-Stopped at: Completed 18-08-PLAN.md
+Last session: 2026-11-27T17:17:22.608Z
+Stopped at: Completed 18-09-PLAN.md
 Resume file: None

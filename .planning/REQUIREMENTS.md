@@ -67,18 +67,18 @@ superseded by FILE-03..FILE-09 below; **FILE-02** stays deferred.
 
 ### Archive loader
 
-- [ ] **LOAD-01**: `orglet archive load` reads a Heimdall index (Postgres tables `objects`, `csvfiles`,
+- [x] **LOAD-01**: `orglet archive load` reads a Heimdall index (Postgres tables `objects`, `csvfiles`,
   `backup_runs`, via a read-only connection URL) and an object store (S3-compatible endpoint or a local
   directory mirroring the key layout) and loads the latest version of every record of every object the
   retrieve models into an empty target org, with a documented total order for ties (period, version,
   csv_id, row); 15-character Ids are normalised to 18
-- [ ] **LOAD-02**: `--as-of <ISO date>` loads the latest version with `SystemModstamp <= date` instead;
+- [x] **LOAD-02**: `--as-of <ISO date>` loads the latest version with `SystemModstamp <= date` instead;
   the date is persisted in the org mode (ARCH-01)
 - [ ] **LOAD-03**: Rows from `<Object>_deleted` folders (`IsDeleted = true`) load as soft-deleted and
   are visible only through `queryAll`
 - [ ] **LOAD-04**: Custom-object key prefixes are derived from the loaded Ids and registered through the
   existing prefix reconciliation before any row is written; a prefix conflict aborts the load
-- [ ] **LOAD-05**: Values are coerced from Bulk 2.0 CSV conventions (datetime `+0000`, empty vs null per
+- [x] **LOAD-05**: Values are coerced from Bulk 2.0 CSV conventions (datetime `+0000`, empty vs null per
   type, booleans, multi-picklists, numeric scale) by a lenient archive coercer; rows the schema cannot
   hold and CSV columns the retrieve lacks are counted per object and field as `UNSUPPORTED:archive-*`
   diagnostics that never echo cell values, and are never dropped silently
@@ -89,7 +89,7 @@ superseded by FILE-03..FILE-09 below; **FILE-02** stays deferred.
 - [ ] **LOAD-07**: The load streams: each CSV is read once, rows are written in batches through a sink
   with a `COPY` implementation on Postgres and a portable `INSERT` implementation on pglite, and a test
   proves both produce identical tables; memory does not grow with CSV size
-- [ ] **LOAD-08**: The load report lists per object the rows loaded, deleted rows, versions skipped,
+- [x] **LOAD-08**: The load report lists per object the rows loaded, deleted rows, versions skipped,
   dangling-reference counts and blob references resolved/missing, with `--summary` and `--json` like
   `check`; the command exits non-zero on abort and never prints record values
 
@@ -218,14 +218,14 @@ Which phases cover which requirements. Updated during roadmap creation.
 | ARCH-02 | Phase 17 | Complete |
 | ARCH-03 | Phase 17 | Complete |
 | ARCH-04 | Phase 17 | Complete |
-| LOAD-01 | Phase 18 | Pending |
-| LOAD-02 | Phase 18 | Pending |
+| LOAD-01 | Phase 18 | Complete |
+| LOAD-02 | Phase 18 | Complete |
 | LOAD-03 | Phase 18 | Pending |
 | LOAD-04 | Phase 18 | Pending |
-| LOAD-05 | Phase 18 | Pending |
+| LOAD-05 | Phase 18 | Complete |
 | LOAD-06 | Phase 18 | Pending |
 | LOAD-07 | Phase 18 | Pending |
-| LOAD-08 | Phase 18 | Pending |
+| LOAD-08 | Phase 18 | Complete |
 | ERASE-01 | Phase 19 | Pending |
 | ERASE-02 | Phase 19 | Pending |
 | BROWSE-01 | Phase 20 | Pending |
