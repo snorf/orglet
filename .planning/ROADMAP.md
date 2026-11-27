@@ -137,7 +137,7 @@ Plans:
 - [x] 18-03-PLAN.md — Index reader: winner cursor with the documented tie order, org id, key-prefix pre-flight, second-pglite index helper
 - [x] 18-04-PLAN.md — Dangling-reference census and blob check (merge-join over the files/ listing)
 - [x] 18-05-PLAN.md — Guarded streaming CSV reader (csv-parse) with differential and back-pressure tests
-- [ ] 18-06-PLAN.md — Object store (directory and S3-compatible), S3BlobStore for up, in-process S3 stub
+- [x] 18-06-PLAN.md — Object store (directory and S3-compatible), S3BlobStore for up, in-process S3 stub
 - [x] 18-07-PLAN.md — COPY and INSERT sinks with the identical-tables test (Postgres)
 - [ ] 18-08-PLAN.md — loadArchive orchestration, value-free LoadReport, fixture/abort/adversarial integration tests
 - [ ] 18-09-PLAN.md — `orglet archive load` CLI with check-like report modes, no-leak test, README
@@ -200,7 +200,7 @@ Plans:
 | 15. Files Model | v1.2 | 10/10 | Complete    | 2026-11-04 |
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
 | 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete    | 2026-11-21 |
-| 18. Archive Loader | v1.2 | 6/9 | In Progress|  |
+| 18. Archive Loader | v1.2 | 7/9 | In Progress|  |
 | 19. Erasure | v1.2 | 0/0 | Not started | - |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
 | 21. Archive Acceptance | v1.2 | 0/0 | Not started | - |
