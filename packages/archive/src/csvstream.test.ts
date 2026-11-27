@@ -138,7 +138,7 @@ describe("readBulkCsv", () => {
     for (const text of bad) {
       const got = await collect(text, undefined, text.length > 200 ? 100 : undefined);
       expect(got, text).toBeInstanceOf(ArchiveCsvError);
-      expect(String(got)).not.toContain("SENTINEL");
+      expect(String(got as ArchiveCsvError)).not.toContain("SENTINEL");
       expect((got as ArchiveCsvError).message).not.toContain("SENTINEL");
     }
   });
