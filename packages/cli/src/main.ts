@@ -5,6 +5,7 @@
  *   orglet reset [--db <url>] [--org-schema org] [--drop-prefixes] [--confirm-archive-reset]
  *   orglet check [--project <dir>] [--strict] [--summary] [--json]
  *   orglet archive load --index <url> --store <dir|s3://bucket/prefix> [--s3-endpoint <url>] [--as-of <date>] [--org-id <id>] [--sink auto|copy|insert] [--strict] [--summary] [--json]
+ *   orglet archive erase (--id <id>)... [--ids-file <file>] [--cascade] [--dry-run] [--confirm-erase --reason <ref> --operator <name>] [--org-id <id>] [--summary] [--json]
  */
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
@@ -14,7 +15,8 @@ import { admitFormulaRollups } from "@orglet/formula";
 import { createPool, databaseUrlFromEnv, migrate, quote, DEFAULT_ORG_SCHEMA, KeyPrefixError, dropKeyPrefixes, dropRollupBackfills, parseKeyPrefixMapping, reconcileKeyPrefixes, readOrgMode, countErasures, dropOrgMode, ARCHIVE_READER, type OrgMode, type Pool, type ReconcileKeyPrefixesResult } from "@orglet/schema";
 import { bootstrapOrg, customMetadataSummary, DmlEngine, FormulaRegistry, planCustomMetadataSeed, seedCustomMetadata } from "@orglet/engine";
 import { createApiServer, prepareBulk, dropBulkJobs, type ApiOptions, type AuthConfig } from "@orglet/api";
-import { cmdtDriftWarning, customMetadataDrift, loadArchive, openBlobStore, openIndexPool, openObjectStore, parseStoreOption, readArchiveIdentity, type SinkChoice } from "@orglet/archive";
+import { ArchiveEraseError, cmdtDriftWarning, customMetadataDrift, eraseArchive, loadArchive, openBlobStore, openIndexPool, openObjectStore, parseEraseIds, parseStoreOption, readArchiveIdentity, type SinkChoice } from "@orglet/archive";
+import { formatEraseReport, formatEraseSummary, summariseEraseReport } from "./erase-report.js";
 import { formatLoadReport, formatLoadSummary, summariseLoadReport } from "./load-report.js";
 import { buildCheckReport, formatAreas, formatCensus, formatGroups, formatVerdict, summariseCheckReport } from "./report.js";
 
@@ -25,6 +27,7 @@ Usage:
   orglet check [--project <sfdx-dir>] [--strict] [--summary] [--json]
   orglet reset [--db <postgres-url>] [--org-schema <name>] [--drop-prefixes] [--confirm-archive-reset]
   orglet archive load --index <url> --store <dir|s3://bucket/prefix> [--s3-endpoint <url>] [--as-of <date>] [--org-id <id>] [--sink auto|copy|insert] [--project <dir>] [--db <url>] [--org-schema <name>] [--strict] [--summary] [--json]
+  orglet archive erase (--id <id>)... [--ids-file <file>] [--cascade] [--dry-run] [--confirm-erase --reason <ref> --operator <name>] [--org-id <id>] [--project <dir>] [--db <url>] [--org-schema <name>] [--summary] [--json]
 
 Options:
   --project     SFDX project directory (sfdx-project.json or a folder with objects/). Optional.
@@ -44,11 +47,18 @@ Options:
   --store       With archive load: a directory mirroring the backup bucket root, or s3://bucket/prefix
   --s3-endpoint With archive load: endpoint of an S3-compatible service (credentials come from the AWS SDK default chain only)
   --as-of       With archive load: load the latest version not after this date or datetime (a bare date means the end of that day, UTC)
-  --org-id      With archive load: the org to load when the index holds several
+  --id          With archive erase: a record Id to erase (15 or 18 characters); repeat for several
+  --ids-file    With archive erase: a file with one Id per line (blank lines and lines starting with # are skipped)
+  --cascade     With archive erase: also erase master-detail detail records (and Cascade lookups), recursively
+  --dry-run     With archive erase: only print the plan (the default without --confirm-erase)
+  --confirm-erase  With archive erase: really erase; irreversible; needs --reason and --operator
+  --reason      With archive erase: a short reference such as a ticket number (1-64 of A-Z a-z 0-9 . _ : / # -)
+  --operator    With archive erase: who runs the erase (1-64 of A-Z a-z 0-9 . _ @ : / # -)
+  --org-id      With archive load or archive erase: the org to load when the index holds several (erase: only for archives loaded before Phase 19)
   --sink        With archive load: auto (default), copy (real Postgres) or insert (batched INSERT, also works on pglite)
   --strict      With check or archive load: exit 1 if any warning was printed (default: always exit 0); info lines never count
-  --summary     With check or archive load: only the census, the verdict and per-area counts; no object, field or rule names and no warning: lines
-  --json        With check or archive load: the report as one JSON document on stdout (the summary only with --summary); no warning: lines; printed even with --quiet
+  --summary     With check, archive load or archive erase: only the census, the verdict and per-area counts; no object, field or rule names and no warning: lines
+  --json        With check, archive load or archive erase: the report as one JSON document on stdout (the summary only with --summary); no warning: lines; printed even with --quiet
   --quiet       Only print errors
 `;
 
@@ -59,7 +69,7 @@ export interface Common {
   quiet: boolean;
 }
 
-type ParsedValues = Record<string, string | boolean | undefined>;
+type ParsedValues = Record<string, string | boolean | string[] | undefined>;
 
 export interface UpOptions {
   force: boolean;
@@ -80,7 +90,7 @@ export interface PreparedOrg {
   customObjects: number;
 }
 
-function common(values: Record<string, string | boolean | undefined>): Common {
+function common(values: ParsedValues): Common {
   const c: Common = {
     db: typeof values["db"] === "string" ? values["db"] : (databaseUrlFromEnv() ?? "postgres://orglet:orglet@localhost:5433/orglet"),
     orgSchema: typeof values["org-schema"] === "string" ? values["org-schema"] : DEFAULT_ORG_SCHEMA,
@@ -460,6 +470,78 @@ async function archiveLoad(c: Common, values: ParsedValues): Promise<number> {
   }
 }
 
+/** `orglet archive erase`: counts only; never an Id, a value, --reason, --operator or the --ids-file path in any output (D-13). */
+async function archiveErase(c: Common, values: ParsedValues): Promise<number> {
+  try {
+    const flags = { summary: values["summary"] === true, json: values["json"] === true };
+    const args = Array.isArray(values["id"]) ? values["id"] : [];
+    let fileText: string | undefined;
+    if (typeof values["ids-file"] === "string") {
+      try {
+        fileText = await readFile(values["ids-file"], "utf8");
+      } catch (err) {
+        const code = (err as { code?: unknown }).code;
+        console.error("error: cannot read --ids-file" + (typeof code === "string" ? ` (${code})` : ""));
+        return 1;
+      }
+    }
+    let parsed;
+    try {
+      parsed = parseEraseIds(args, fileText);
+    } catch (err) {
+      if (err instanceof ArchiveEraseError) {
+        console.error(`error: ${err.message}`);
+        return 1;
+      }
+      throw err;
+    }
+    const dryRun = values["dry-run"] === true || values["confirm-erase"] !== true;
+    const build = await loadOrgSchema(c.project ? { projectDir: c.project } : {});
+    const pool = createPool(c.db);
+    pool.on("error", () => {});
+    try {
+      try {
+        await pool.query("SELECT 1");
+      } catch {
+        console.error("cannot reach the target Postgres database (--db / ORGLET_DATABASE_URL)");
+        console.error("start one with: docker compose up -d postgres   (or pass --db)");
+        return 1;
+      }
+      const report = await eraseArchive(pool, build, {
+        orgSchema: c.orgSchema,
+        ids: parsed.ids,
+        duplicates: parsed.duplicates,
+        cascade: values["cascade"] === true,
+        dryRun,
+        ...(typeof values["reason"] === "string" ? { reason: values["reason"] } : {}),
+        ...(typeof values["operator"] === "string" ? { operator: values["operator"] } : {}),
+        ...(typeof values["org-id"] === "string" ? { orgId: values["org-id"] } : {}),
+        purgeBulkJobs: dropBulkJobs,
+      });
+      if (flags.json) {
+        console.log(JSON.stringify(flags.summary ? summariseEraseReport(report) : report, null, 2));
+      } else if (flags.summary) {
+        for (const l of formatEraseSummary(summariseEraseReport(report))) log(c, l);
+      } else {
+        for (const l of formatEraseReport(report)) log(c, l);
+      }
+      if (report.abort) {
+        console.error(`error: ${report.abort.reason}`);
+        if (report.abort.hint === "cascade") console.error("re-run with --cascade to erase the detail records too, or name them with --id or --ids-file");
+        else if (report.abort.hint === "org-id") console.error("pass --org-id <Id of the backed-up org> once; it is then recorded on the archive");
+      }
+      if (report.state === "planned" && !flags.json) log(c, "dry run: nothing was erased; to erase add --confirm-erase --reason <reference> --operator <name>");
+      return report.state === "planned" || report.state === "erased" ? 0 : 1;
+    } finally {
+      await pool.end().catch(() => {});
+    }
+  } catch (err) {
+    // The message of an unexpected error could quote a value, and index.ts would print its stack.
+    console.error(`error: archive erase failed (${err instanceof Error ? err.name : "Error"})`);
+    return 1;
+  }
+}
+
 async function reset(c: Common, dropPrefixes: boolean, confirmArchive: boolean): Promise<number> {
   const pool = createPool(c.db);
   try {
@@ -507,6 +589,13 @@ export async function main(argv: string[]): Promise<number> {
       "as-of": { type: "string" },
       "org-id": { type: "string" },
       sink: { type: "string" },
+      id: { type: "string", multiple: true },
+      "ids-file": { type: "string" },
+      cascade: { type: "boolean" },
+      "dry-run": { type: "boolean" },
+      "confirm-erase": { type: "boolean" },
+      reason: { type: "string" },
+      operator: { type: "string" },
       "drop-prefixes": { type: "boolean" },
       "confirm-archive-reset": { type: "boolean" },
       quiet: { type: "boolean" },
@@ -524,6 +613,7 @@ export async function main(argv: string[]): Promise<number> {
   const c = common(values);
   if (command === "archive") {
     if (positionals[1] === "load") return archiveLoad(c, values);
+    if (positionals[1] === "erase") return archiveErase(c, values);
     console.error(`unknown archive command: ${positionals[1] ?? "(none)"}\n`);
     console.log(USAGE);
     return 1;
