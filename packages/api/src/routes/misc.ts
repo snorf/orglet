@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { countErasures } from "@orglet/schema";
 import { baseUrl, type ApiContext } from "../server.js";
 
 const VERSIONS = Array.from({ length: 36 }, (_, i) => 30 + i); // 30.0 .. 65.0
@@ -14,9 +15,19 @@ function label(major: number): string {
 export function registerMiscRoutes(app: FastifyInstance, ctx: ApiContext): void {
   // Phase 17 D-20: outside /services, so no session is needed (the UI shows it on the login view) and Salesforce-shaped answers such as /limits stay untouched.
   // Never the blob-store configuration: paths are not for unauthenticated callers (A-5).
-  app.get("/orglet/status", (_req, reply) => {
+  // In an archive org it also carries the number of erased records (Phase 19 D-18), a count and never an Id.
+  app.get("/orglet/status", async (_req, reply) => {
     const m = ctx.orgMode;
-    return reply.send({ mode: m.mode, asOf: m.asOf ?? null, source: m.source ?? null, loadedAt: m.loadedAt ?? null, loadState: m.loadState ?? null, loaded: m.mode === "live" || m.loadedAt !== undefined });
+    // Read per request: orglet archive erase runs in another process, so the startup snapshot in ctx.orgMode would go stale.
+    let erased: number | null = null;
+    if (m.mode === "archive") {
+      try {
+        erased = await countErasures(ctx.engine.pool, ctx.engine.orgSchema);
+      } catch {
+        erased = null;
+      }
+    }
+    return reply.send({ mode: m.mode, asOf: m.asOf ?? null, source: m.source ?? null, loadedAt: m.loadedAt ?? null, loadState: m.loadState ?? null, loaded: m.mode === "live" || m.loadedAt !== undefined, erased });
   });
 
   app.get("/services/data", (_req, reply) =>

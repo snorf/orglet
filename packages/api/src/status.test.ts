@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { loadOrgSchema } from "@orglet/metadata";
-import { migrate, quote, type OrgMode, type Pool } from "@orglet/schema";
+import { appendErasures, dropOrgMode, ensureErasureLedger, migrate, quote, toCaseSafeId, withTransaction, writeOrgMode, type OrgMode, type Pool } from "@orglet/schema";
+import { randomOrgId } from "../../../test/ids.js";
+import { dropLedgerRows } from "../../../test/archive.js";
 import { openTestDb, type TestDb } from "../../../test/db.js";
 import { bootstrapOrg, DmlEngine } from "@orglet/engine";
 import { createApiServer } from "./server.js";
@@ -74,11 +76,11 @@ describe("/orglet/status", () => {
   it("status answers mode, as-of, source and load state without a session", async () => {
     const a = await archive.inject({ method: "GET", url: "/orglet/status" });
     expect(a.statusCode).toBe(200);
-    expect(JSON.parse(a.body)).toEqual({ mode: "archive", asOf: AS_OF, source: "acme fixture", loadedAt: null, loadState: null, loaded: false });
+    expect(JSON.parse(a.body)).toEqual({ mode: "archive", asOf: AS_OF, source: "acme fixture", loadedAt: null, loadState: null, loaded: false, erased: null });
     const l = await loaded.inject({ method: "GET", url: "/orglet/status" });
-    expect(JSON.parse(l.body)).toEqual({ mode: "archive", asOf: AS_OF, source: "acme fixture", loadedAt: LOADED, loadState: null, loaded: true });
+    expect(JSON.parse(l.body)).toEqual({ mode: "archive", asOf: AS_OF, source: "acme fixture", loadedAt: LOADED, loadState: null, loaded: true, erased: null });
     const v = await live.inject({ method: "GET", url: "/orglet/status" });
-    expect(JSON.parse(v.body)).toEqual({ mode: "live", asOf: null, source: null, loadedAt: null, loadState: null, loaded: true });
+    expect(JSON.parse(v.body)).toEqual({ mode: "live", asOf: null, source: null, loadedAt: null, loadState: null, loaded: true, erased: null });
   });
 
   it("status_reports_the_load_state_of_an_archive_whose_load_failed", async () => {
@@ -88,6 +90,25 @@ describe("/orglet/status", () => {
       expect((JSON.parse((await f.inject({ method: "GET", url: "/orglet/status" })).body) as { loadState: string }).loadState).toBe("failed");
     } finally {
       await f.close();
+    }
+  });
+
+  it("status_reports_the_number_of_erased_records_and_never_an_id", async () => {
+    const ORG = randomOrgId();
+    const ids = [toCaseSafeId("003000000000001"), toCaseSafeId("003000000000002")];
+    await writeOrgMode(pool, orgSchema, { mode: "archive", asOf: AS_OF, source: "acme fixture", sourceOrgId: ORG });
+    try {
+      await withTransaction(pool, async (client) => {
+        await ensureErasureLedger(client);
+        await appendErasures(client, { sourceOrgId: ORG, reason: "test", operator: "test", orgSchema }, ids.map((recordId) => ({ recordId, objectName: "Contact" })));
+      });
+      const a = (await archive.inject({ method: "GET", url: "/orglet/status" })).body;
+      expect((JSON.parse(a) as { erased: number }).erased).toBe(2);
+      for (const s of [...ids, ORG, ORG.slice(0, 15)]) expect(a).not.toContain(s);
+      expect((JSON.parse((await live.inject({ method: "GET", url: "/orglet/status" })).body) as { erased: null }).erased).toBeNull();
+    } finally {
+      await dropOrgMode(pool, orgSchema);
+      await dropLedgerRows(pool, ORG);
     }
   });
 
