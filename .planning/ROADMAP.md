@@ -152,7 +152,16 @@ Plans:
   2. No HTTP path erases: `emptyRecycleBin` and Bulk `hardDelete` are refused like every other write
   3. Each erasure appends to a ledger in `_orglet` (object, Id, timestamp, reason, operator) that stores no erased values and survives `reset`
   4. Re-running `archive load` from the unchanged backup skips ledgered Ids, so erased records do not come back
-**Plans**: TBD
+**Plans**: 8 plans in 5 waves
+Plans:
+- [ ] 19-01-PLAN.md — Erasure ledger in _orglet (keyed by source org Id), source_org_id on the mode row, per-file org Id test isolation
+- [ ] 19-02-PLAN.md — No HTTP path erases: Bulk hardDelete and SOAP emptyRecycleBin regression tests; dropBulkJobs takes a Queryable
+- [ ] 19-03-PLAN.md — Loader skips ledgered Ids, records the source org Id, reports ledger-skipped counts
+- [ ] 19-04-PLAN.md — Erased-record count in orglet check and GET /orglet/status
+- [ ] 19-05-PLAN.md — eraseArchive: Id parsing, gates, cascade closure, reference census, one-transaction hard delete + ledger + Bulk purge
+- [ ] 19-06-PLAN.md — Residue proofs: reload after reset, Bulk purge, Content rows, cascade cycle, frozen roll-ups, leftover scan
+- [ ] 19-07-PLAN.md — `orglet archive erase` CLI: dry run by default, counts-only report, reset survival, output hygiene
+- [ ] 19-08-PLAN.md — README erase section and the pglite + Postgres phase gate
 **Notes**: Open sub-questions: cascade scope (master-detail only versus all children), anonymise versus delete, purge of `_orglet.bulk_*` rows. Blobs in the shared backup store are reported as left, not deleted.
 
 ### Phase 20: Record Browsing UI
