@@ -48,7 +48,7 @@ Goal: spin up orglet on an SFDX retrieve plus a Heimdall backup and browse the f
 - [x] **Phase 16: Archive Fixture Generator** - deterministic Heimdall-shaped backup of `examples/acme` in `examples/acme-archive` (completed 2026-11-21)
 - [x] **Phase 17: Archive Mode & Read-Only** - persisted org mode, write refusal, no-write `up`, frozen formula storage (completed 2026-11-21)
 - [x] **Phase 18: Archive Loader** - `orglet archive load` streams the backup into an empty archive org (completed 2026-11-27)
-- [ ] **Phase 19: Erasure** - CLI-only hard delete with a ledger the loader respects
+- [x] **Phase 19: Erasure** - CLI-only hard delete with a ledger the loader respects (completed 2026-12-07)
 - [ ] **Phase 20: Record Browsing UI** - search, record page, related lists, files, archive banner
 - [ ] **Phase 21: Archive Acceptance** - end-to-end proof on public fixtures in CI (pglite and Postgres)
 
@@ -161,7 +161,7 @@ Plans:
 - [x] 19-05-PLAN.md — eraseArchive: Id parsing, gates, cascade closure, reference census, one-transaction hard delete + ledger + Bulk purge
 - [x] 19-06-PLAN.md — Residue proofs: reload after reset, Bulk purge, Content rows, cascade cycle, frozen roll-ups, leftover scan
 - [x] 19-07-PLAN.md — `orglet archive erase` CLI: dry run by default, counts-only report, reset survival, output hygiene
-- [ ] 19-08-PLAN.md — README erase section and the pglite + Postgres phase gate
+- [x] 19-08-PLAN.md — README erase section and the pglite + Postgres phase gate
 **Notes**: Open sub-questions: cascade scope (master-detail only versus all children), anonymise versus delete, purge of `_orglet.bulk_*` rows. Blobs in the shared backup store are reported as left, not deleted.
 
 ### Phase 20: Record Browsing UI
@@ -210,7 +210,7 @@ Plans:
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
 | 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete    | 2026-11-21 |
 | 18. Archive Loader | v1.2 | 9/9 | Complete    | 2026-11-27 |
-| 19. Erasure | v1.2 | 7/8 | In Progress|  |
+| 19. Erasure | v1.2 | 8/8 | Complete   | 2026-12-07 |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
 | 21. Archive Acceptance | v1.2 | 0/0 | Not started | - |
 
