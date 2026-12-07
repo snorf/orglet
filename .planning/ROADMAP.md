@@ -210,7 +210,7 @@ Plans:
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
 | 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete    | 2026-11-21 |
 | 18. Archive Loader | v1.2 | 9/9 | Complete    | 2026-11-27 |
-| 19. Erasure | v1.2 | 8/8 | Complete   | 2026-12-07 |
+| 19. Erasure | v1.2 | 8/8 | Complete    | 2026-12-07 |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
 | 21. Archive Acceptance | v1.2 | 0/0 | Not started | - |
 

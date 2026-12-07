@@ -95,11 +95,11 @@ superseded by FILE-03..FILE-09 below; **FILE-02** stays deferred.
 
 ### Erasure
 
-- [ ] **ERASE-01**: `orglet archive erase` hard-deletes the records named by `--id` or `--ids-file`
+- [x] **ERASE-01**: `orglet archive erase` hard-deletes the records named by `--id` or `--ids-file`
   (optional cascade to children, `--dry-run` first) through SQL outside `DmlEngine`; erased rows are
   invisible to `query` and `queryAll`. No HTTP path performs an erasure: `emptyRecycleBin` and Bulk
   `hardDelete` are refused like every other write in archive mode
-- [ ] **ERASE-02**: Every erasure is appended to a ledger in `_orglet` (object, Id, timestamp, reason,
+- [x] **ERASE-02**: Every erasure is appended to a ledger in `_orglet` (object, Id, timestamp, reason,
   operator) that never stores erased values; `archive load` skips ledgered Ids so a reload from the
   unchanged backup cannot resurrect them; the ledger survives `reset`
 
@@ -226,8 +226,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LOAD-06 | Phase 18 | Complete |
 | LOAD-07 | Phase 18 | Complete |
 | LOAD-08 | Phase 18 | Complete |
-| ERASE-01 | Phase 19 | Pending |
-| ERASE-02 | Phase 19 | Pending |
+| ERASE-01 | Phase 19 | Complete |
+| ERASE-02 | Phase 19 | Complete |
 | BROWSE-01 | Phase 20 | Pending |
 | BROWSE-02 | Phase 20 | Pending |
 | BROWSE-03 | Phase 20 | Pending |

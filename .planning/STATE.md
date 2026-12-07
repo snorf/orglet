@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.2
 milestone_name: archive mode
-status: verifying
-stopped_at: Phase 19 context gathered
-last_updated: "2026-12-02T12:51:40.733Z"
-last_activity: 2026-11-27
+status: executing
+stopped_at: Phase 19 executed and verified
+last_updated: "2026-12-07T15:27:33.188Z"
+last_activity: 2026-12-07
 progress:
   total_phases: 11
-  completed_phases: 4
-  total_plans: 35
-  completed_plans: 35
+  completed_phases: 5
+  total_plans: 43
+  completed_plans: 43
   percent: 57
 ---
 
@@ -23,17 +23,17 @@ See: .planning/PROJECT.md (updated 2026-11-03 at the start of v1.2)
 **Core value:** A Salesforce client pointed at orglet cannot tell the difference for the surface
 orglet claims to support, and anything it does not support is logged as `UNSUPPORTED:<area>`
 rather than faked.
-**Current focus:** Phase 19 — erasure (Phase 18 archive-loader complete 2026-11-27)
+**Current focus:** Phase 20 — record browsing UI (not yet discussed)
 
 ## Current Position
 
 Milestone: v1.2 "archive mode" (previous: v1.1 shipped 2026-11-01, archive in milestones/)
-Phase: 19 (erasure) — NOT STARTED
+Phase: 20 (record browsing UI)
 Plan: Not started
-Status: Phase 18 complete and verified — ready to discuss Phase 19
-Last activity: 2026-11-27
+Status: Phase 19 complete and verified; Phase 20 not started
+Last activity: 2026-12-07
 
-Progress: [████░░░░░░] 57% (v1.2: 4 of 7 phases)
+Progress: [████░░░░░░] 57% (v1.2: 5 of 7 phases)
 
 ## Performance Metrics
 
@@ -209,6 +209,10 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 - [Phase 18]: Archive load state is a nullable org_mode.load_state column (NULL never loaded); readOrgMode tolerates Phase 17 tables via to_jsonb
 - [Phase 18]: Load failures after the first createArchiveOrg write are state failed, before it refused
 - [Phase 18]: archive load prints connection failures as fixed text plus pg error code, never URLs
+- [Phase 19]: Erasure ledger lives in @orglet/schema as _orglet.erasure_ledger, keyed by the first 15 characters of the source org Id, record Id stored as canonical 18 characters; source_org_id is a column on org_mode
+- [Phase 19]: eraseArchive never throws; refusals happen before any write and rows, ledger, source-org write-back and Bulk job purge share one transaction (dry run ends in ROLLBACK)
+- [Phase 19]: No locking against a running `orglet up`; the operator is told to stop the server before an erase
+- [Phase 19]: Tests isolate ledger rows by giving each test file its own fixture index org Id
 
 ### Pending Todos
 
@@ -233,6 +237,6 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 
 ## Session Continuity
 
-Last session: 2026-12-02T12:51:40.725Z
-Stopped at: Phase 19 context gathered
-Resume file: .planning/phases/19-erasure/19-CONTEXT.md
+Last session: 2026-12-07T15:30:00.000Z
+Stopped at: Phase 19 executed and verified
+Resume file: .planning/phases/19-erasure/19-VERIFICATION.md

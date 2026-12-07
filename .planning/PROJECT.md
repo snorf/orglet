@@ -72,6 +72,15 @@ Conformance 14/14 legs including archive-readonly (jsforce 5/5, simple-salesforc
 pglite, 85 files. Residual: ARCH-01 stays open until `archive load` (Phase 18) writes the mode; the
 enterprise conformance matrix was not re-run; the archive UI still shows the typed username (todo).
 
+Phase 19 complete 2026-12-07 — erasure: `orglet archive erase` hard-deletes named archive records (by
+`--id` or `--ids-file`, optional `--cascade`) in one Postgres transaction outside `DmlEngine`, dry run by
+default, a real run needs `--confirm-erase`, `--reason` and `--operator`. Every erased Id is appended to a
+value-free ledger in `_orglet` keyed by the source org Id; the ledger survives `reset`, and `archive load`
+skips ledgered Ids in any org schema. No HTTP path erases. `check` and `/orglet/status` show the erased
+count. Output never carries an Id or a value. 1 398 tests on pglite, 1 403 on Postgres 16, 103 files.
+Residual: no locking against a running `orglet up` (operator stops the server); copied values on other
+rows, backup-store blobs and Postgres dead tuples are documented limits; conformance suites not re-run.
+
 Phase 18 complete 2026-11-27 — archive loader: `orglet archive load` reads a Heimdall index and its CSV
 store (a directory or an S3-compatible bucket), picks the winning version of every record (optionally
 `--as-of`), streams each CSV once through a guarded `csv-parse` reader, coerces leniently and writes in
@@ -438,10 +447,17 @@ Validated in Phase 18 (v1.2, 2026-11-27):
 - ✓ The load report is value-free with `check`-like modes — LOAD-08
 - ✓ The org mode, as-of date and source are persisted by `archive load` and read by `up` — ARCH-01
 
+Validated in Phase 19 (v1.2, 2026-12-07):
+
+- ✓ `orglet archive erase` hard-deletes named records (optional cascade, dry run by default) outside
+  `DmlEngine`; erased rows are invisible to `query` and `queryAll`; no HTTP path erases — ERASE-01
+- ✓ Every erasure is appended to a value-free ledger in `_orglet` that survives `reset`; `archive load`
+  skips ledgered Ids so a reload cannot resurrect them — ERASE-02
+
 ### Active
 
 Milestone v1.2 "archive mode" (started 2026-11-03). Remaining requirements (ARCH-*, LOAD-*, UI-*, fixture)
-are defined in `.planning/REQUIREMENTS.md`; see "Current Milestone" above. Phase 19 (erasure) is next.
+are defined in `.planning/REQUIREMENTS.md`; see "Current Milestone" above. Phase 20 (record browsing UI) is next.
 
 ### Out of Scope
 
@@ -598,4 +614,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-27 after Phase 18 (archive loader) completed*
+*Last updated: 2026-12-07 after Phase 19 (erasure) completed*
