@@ -25,7 +25,7 @@ export type { MigrateOptions, MigrateResult } from "./migrate.js";
 export { isFormulaRollup, rollupBackfillSql, rollupDepth, rollupSelectSql } from "./rollup.js";
 export type { RollupStatement, VirtualChildren, VirtualRows } from "./rollup.js";
 export { completedRollupBackfills, dropRollupBackfills, ensureRollupBackfillTable, markRollupBackfilled, rollupBackfillKey } from "./backfills.js";
-export { ARCHIVE_FALLBACK_ORG_ID, ARCHIVE_READER, LIVE_MODE, dropOrgMode, ensureOrgModeTable, markArchiveLoaded, readOrgMode, setArchiveLoadState, writeOrgMode } from "./modes.js";
+export { ARCHIVE_FALLBACK_ORG_ID, ARCHIVE_READER, LIVE_MODE, dropOrgMode, ensureOrgModeTable, markArchiveLoaded, readOrgMode, setArchiveLoadState, setSourceOrgId, writeOrgMode } from "./modes.js";
 export type { ArchiveLoadState, BlobStoreConfig, OrgMode, OrgModeName } from "./modes.js";
 export { ensureInternalSchema } from "./internal.js";
 export { KeyPrefixError, planKeyPrefixes, parseKeyPrefixMapping, reconcileKeyPrefixes, dropKeyPrefixes } from "./prefixes.js";

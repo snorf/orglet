@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
 import { openPgliteDb, openTestDb, type TestDb } from "../../../test/db.js";
 import { normalizeId } from "./ids.js";
-import { ARCHIVE_FALLBACK_ORG_ID, ARCHIVE_READER, dropOrgMode, markArchiveLoaded, readOrgMode, setArchiveLoadState, writeOrgMode } from "./modes.js";
+import { ARCHIVE_FALLBACK_ORG_ID, ARCHIVE_READER, dropOrgMode, markArchiveLoaded, readOrgMode, setArchiveLoadState, setSourceOrgId, writeOrgMode } from "./modes.js";
 
 let testDb: TestDb;
 const orgs: string[] = [];
@@ -153,10 +153,51 @@ describe("archive load state", () => {
       await old.pool.query(PHASE_17_DDL);
       const before = await columnCount(old);
       await writeOrgMode(old.pool, "legacy", { mode: "archive", loadState: "loading" });
-      expect(await columnCount(old)).toBe(before + 1);
+      // load_state (Phase 18) and source_org_id (Phase 19).
+      expect(await columnCount(old)).toBe(before + 2);
       expect((await readOrgMode(old.pool, "legacy")).loadState).toBe("loading");
     } finally {
       await old.close();
     }
+  });
+});
+
+describe("archive source org Id", () => {
+  it("source_org_id_round_trips_and_is_absent_when_not_written", async () => {
+    const a = freshOrg();
+    const b = freshOrg();
+    await writeOrgMode(testDb.pool, a, { mode: "archive", sourceOrgId: "00D000000000002EAA" });
+    await writeOrgMode(testDb.pool, b, { mode: "archive" });
+    expect(await readOrgMode(testDb.pool, a)).toEqual({ mode: "archive", sourceOrgId: "00D000000000002EAA" });
+    expect(await readOrgMode(testDb.pool, b)).toEqual({ mode: "archive" });
+  });
+
+  it("a_phase_18_org_mode_table_without_source_org_id_still_reads", async () => {
+    const old = await openPgliteDb();
+    try {
+      await old.pool.query(`CREATE SCHEMA "_orglet"`);
+      await old.pool.query(`CREATE TABLE "_orglet"."org_mode" (
+        org_schema text PRIMARY KEY, mode text NOT NULL CHECK (mode IN ('live', 'archive')), as_of timestamptz, source text,
+        loaded_at timestamptz, blob_store jsonb, created_at timestamptz NOT NULL DEFAULT now(),
+        load_state text CHECK (load_state IN ('loading', 'failed', 'loaded')))`);
+      await old.pool.query(`INSERT INTO "_orglet"."org_mode" (org_schema, mode, source) VALUES ('legacy', 'archive', 'old')`);
+      expect(await readOrgMode(old.pool, "legacy")).toEqual({ mode: "archive", source: "old" });
+      await writeOrgMode(old.pool, "legacy", { mode: "archive", sourceOrgId: "00D000000000003EAA" });
+      expect((await readOrgMode(old.pool, "legacy")).sourceOrgId).toBe("00D000000000003EAA");
+    } finally {
+      await old.close();
+    }
+  });
+
+  it("set_source_org_id_fills_only_an_empty_value", async () => {
+    const archive = freshOrg();
+    const live = freshOrg();
+    await writeOrgMode(testDb.pool, archive, { mode: "archive" });
+    await writeOrgMode(testDb.pool, live, { mode: "live" });
+    expect(await setSourceOrgId(testDb.pool, archive, "00D000000000004EAA")).toBe(1);
+    expect((await readOrgMode(testDb.pool, archive)).sourceOrgId).toBe("00D000000000004EAA");
+    expect(await setSourceOrgId(testDb.pool, archive, "00D000000000005EAA")).toBe(0);
+    expect((await readOrgMode(testDb.pool, archive)).sourceOrgId).toBe("00D000000000004EAA");
+    expect(await setSourceOrgId(testDb.pool, live, "00D000000000004EAA")).toBe(0);
   });
 });
