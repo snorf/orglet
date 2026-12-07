@@ -135,6 +135,22 @@ describe("archive org", () => {
     expect(executorCalls).toBe(0);
   });
 
+  // Phase 19 success criterion 2: no HTTP path erases (ERASE-01).
+  it("bulk_ingest_hard_delete_is_refused_in_an_archive_org_and_creates_no_job", async () => {
+    const res = await archive.inject({ method: "POST", url: `${V}/jobs/ingest`, headers: headers(), payload: JSON.stringify({ object: "Account", operation: "hardDelete" }) });
+    expect(res.statusCode).toBe(403);
+    expect(arr(res)).toEqual([{ errorCode: READ_ONLY_STATUS_CODE, message: readOnlyArchive(AS_OF).message }]);
+    const jobs = await pool.query<{ n: string }>('SELECT count(*) AS n FROM "_orglet"."bulk_ingest_jobs" WHERE org_schema = $1', [orgSchema]);
+    expect(Number(jobs.rows[0]?.n)).toBe(0);
+    const row = await pool.query<{ n: string }>(`SELECT count(*) AS n FROM ${quote(orgSchema)}."account" WHERE "id" = $1`, [accountId]);
+    expect(Number(row.rows[0]?.n)).toBe(1);
+  });
+
+  // Phase 19 success criterion 2: no HTTP path erases (ERASE-01).
+  it("no_archive_route_erases_through_empty_recycle_bin", () => {
+    expect(registeredRoutes(archive).filter((r) => /emptyrecyclebin/i.test(r.url))).toEqual([]);
+  });
+
   it("answers 401 before the read-only refusal when there is no session", async () => {
     const res = await archive.inject({ method: "POST", url: `${V}/sobjects/Account`, headers: { "content-type": "application/json" }, payload: "{}" });
     expect(res.statusCode).toBe(401);

@@ -9,7 +9,7 @@ import type { FastifyInstance } from "fastify";
 import { loadOrgSchema } from "@orglet/metadata";
 import { migrate, quote, type Pool } from "@orglet/schema";
 import { openTestDb, type TestDb } from "../../../test/db.js";
-import { bootstrapOrg, DmlEngine, READ_ONLY_STATUS_CODE } from "@orglet/engine";
+import { bootstrapOrg, DmlEngine, READ_ONLY_STATUS_CODE, runQuery } from "@orglet/engine";
 import { createApiServer } from "./server.js";
 
 const ACME = fileURLToPath(new URL("../../../examples/acme/", import.meta.url));
@@ -22,6 +22,9 @@ let pool: Pool;
 let archive: FastifyInstance;
 let live: FastifyInstance;
 let orgId = "";
+let liveEngine: DmlEngine;
+let archiveEngine: DmlEngine;
+let session: Awaited<ReturnType<typeof bootstrapOrg>>["session"];
 
 const envelope = (op: string, prefix = "urn") => {
   const name = prefix ? `${prefix}:${op}` : op;
@@ -47,9 +50,12 @@ beforeAll(async () => {
   await migrate(pool, schema, { orgSchema });
   const boot = await bootstrapOrg(pool, schema, { orgSchema });
   orgId = boot.session.organizationId;
+  session = boot.session;
+  archiveEngine = new DmlEngine(pool, schema, { orgSchema, mode: "archive", asOf: AS_OF });
+  liveEngine = new DmlEngine(pool, schema, { orgSchema });
   const common = { organizationId: orgId, recordTypeIds: boot.recordTypeIds, auth: { mode: "list", users: [{ username: "admin@orglet.local", password: "secret" }] } as const };
-  archive = createApiServer({ ...common, engine: new DmlEngine(pool, schema, { orgSchema, mode: "archive", asOf: AS_OF }), orgMode: { mode: "archive", asOf: AS_OF } });
-  live = createApiServer({ ...common, engine: new DmlEngine(pool, schema, { orgSchema }) });
+  archive = createApiServer({ ...common, engine: archiveEngine, orgMode: { mode: "archive", asOf: AS_OF } });
+  live = createApiServer({ ...common, engine: liveEngine });
   await archive.ready();
   await live.ready();
 });
@@ -76,6 +82,24 @@ describe("SOAP in an archive org", () => {
       }
     }
     expect(await totalRows()).toBe(before);
+  });
+
+  // Phase 19 success criterion 2: no HTTP path erases (ERASE-01).
+  it("empty_recycle_bin_in_an_archive_org_leaves_the_deleted_record_in_place", async () => {
+    const inserted = await liveEngine.insert(session, "Account", [{ Name: "Deleted Co" }]);
+    const id = String(inserted[0]?.id);
+    await liveEngine.delete(session, "Account", [id]);
+    const body =
+      `<?xml version="1.0"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:partner.soap.sforce.com">` +
+      `<soapenv:Header><urn:SessionHeader><urn:sessionId>x</urn:sessionId></urn:SessionHeader></soapenv:Header>` +
+      `<soapenv:Body><urn:emptyRecycleBin><urn:ids>${id}</urn:ids></urn:emptyRecycleBin></soapenv:Body></soapenv:Envelope>`;
+    const res = await soap(archive, "/services/Soap/u/59.0", body);
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toContain(`<faultcode>sf:${READ_ONLY_STATUS_CODE}</faultcode>`);
+    const row = await pool.query<{ n: string }>(`SELECT count(*) AS n FROM ${quote(orgSchema)}."account" WHERE "id" = $1 AND "isdeleted" = true`, [id]);
+    expect(Number(row.rows[0]?.n)).toBe(1);
+    const all = await runQuery(archiveEngine, session, "SELECT Id FROM Account", { includeDeleted: true });
+    expect(JSON.stringify(all)).toContain(id);
   });
 
   it("SOAP login and other operations answer as in a live org", async () => {
