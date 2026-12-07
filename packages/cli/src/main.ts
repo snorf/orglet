@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import { freezeSchema, loadOrgSchema, type OrgSchema } from "@orglet/metadata";
 import { admitFormulaRollups } from "@orglet/formula";
-import { createPool, databaseUrlFromEnv, migrate, quote, DEFAULT_ORG_SCHEMA, KeyPrefixError, dropKeyPrefixes, dropRollupBackfills, parseKeyPrefixMapping, reconcileKeyPrefixes, readOrgMode, dropOrgMode, ARCHIVE_READER, type OrgMode, type Pool, type ReconcileKeyPrefixesResult } from "@orglet/schema";
+import { createPool, databaseUrlFromEnv, migrate, quote, DEFAULT_ORG_SCHEMA, KeyPrefixError, dropKeyPrefixes, dropRollupBackfills, parseKeyPrefixMapping, reconcileKeyPrefixes, readOrgMode, countErasures, dropOrgMode, ARCHIVE_READER, type OrgMode, type Pool, type ReconcileKeyPrefixesResult } from "@orglet/schema";
 import { bootstrapOrg, customMetadataSummary, DmlEngine, FormulaRegistry, planCustomMetadataSeed, seedCustomMetadata } from "@orglet/engine";
 import { createApiServer, prepareBulk, dropBulkJobs, type ApiOptions, type AuthConfig } from "@orglet/api";
 import { cmdtDriftWarning, customMetadataDrift, loadArchive, openBlobStore, openIndexPool, openObjectStore, parseStoreOption, readArchiveIdentity, type SinkChoice } from "@orglet/archive";
@@ -106,13 +106,26 @@ function sourceSuffix(source: ReconcileKeyPrefixesResult["assignments"][number][
   }
 }
 
+/** Phase 19 D-18: the mode plus the number of erased records (null when unknown, never an Id). */
+interface ModeState {
+  mode: OrgMode;
+  erased: number | null;
+}
+
 /** D-20: check has no database of its own; the mode is read best-effort and capped, so a missing database never fails or slows check. */
-async function readModeBestEffort(db: string, orgSchema: string): Promise<OrgMode | undefined> {
+async function readModeBestEffort(db: string, orgSchema: string): Promise<ModeState | undefined> {
   const pool = createPool(db);
   pool.on("error", () => {});
   const timeout = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 2000).unref());
   try {
-    return await Promise.race([readOrgMode(pool, orgSchema), timeout]);
+    return await Promise.race([
+      (async (): Promise<ModeState> => {
+        const mode = await readOrgMode(pool, orgSchema);
+        const erased = mode.mode === "archive" ? await countErasures(pool, orgSchema) : null;
+        return { mode, erased };
+      })(),
+      timeout,
+    ]);
   } catch {
     return undefined;
   } finally {
@@ -121,28 +134,30 @@ async function readModeBestEffort(db: string, orgSchema: string): Promise<OrgMod
 }
 
 /** Never prints the source description or a blob-store path: those are not for a report people share. */
-function modeLine(mode: OrgMode | undefined): string {
-  if (mode === undefined) return "mode: unknown (no database reachable)";
+function modeLine(state: ModeState | undefined): string {
+  if (state === undefined) return "mode: unknown (no database reachable)";
+  const mode = state.mode;
   if (mode.mode === "live") return "mode: live";
   const parts = [mode.asOf !== undefined ? `as of ${mode.asOf}` : "no as-of date"];
   if (mode.loadState === "loading") parts.push("load in progress");
   else if (mode.loadState === "failed") parts.push("load failed");
   else if (mode.loadedAt === undefined) parts.push("not loaded");
+  if (state.erased !== null && state.erased > 0) parts.push(`${state.erased} records erased`);
   return `mode: archive (${parts.join(", ")})`;
 }
 
-function modeJson(mode: OrgMode | undefined): { mode: string; asOf: string | null; loaded: boolean; loadState: string | null } | null {
-  return mode === undefined
-    ? null
-    : { mode: mode.mode, asOf: mode.asOf ?? null, loaded: mode.mode === "live" || mode.loadedAt !== undefined, loadState: mode.loadState ?? null };
+function modeJson(state: ModeState | undefined): { mode: string; asOf: string | null; loaded: boolean; loadState: string | null; erased: number | null } | null {
+  if (state === undefined) return null;
+  const mode = state.mode;
+  return { mode: mode.mode, asOf: mode.asOf ?? null, loaded: mode.mode === "live" || mode.loadedAt !== undefined, loadState: mode.loadState ?? null, erased: state.erased };
 }
 
 async function check(c: Common, flags: { strict: boolean; summary: boolean; json: boolean }): Promise<number> {
   // Phase 13 D-07: roll-ups over formula fields are admitted here, after the build and before anything is planned.
   // Phase 17 D-14: an archive org keeps every roll-up as a frozen column; nothing is admitted or removed.
   const build = await loadOrgSchema(c.project ? { projectDir: c.project } : {});
-  const mode = await readModeBestEffort(c.db, c.orgSchema);
-  const result = mode?.mode === "archive" ? freezeSchema(build) : admitFormulaRollups(build);
+  const state = await readModeBestEffort(c.db, c.orgSchema);
+  const result = state?.mode.mode === "archive" ? freezeSchema(build) : admitFormulaRollups(build);
   const cmdt = planCustomMetadataSeed(result.schema, result.customMetadata);
   const registry = new FormulaRegistry(result.schema, cmdt);
   // D-05: seed-plan warnings count under --strict like every other warning.
@@ -158,11 +173,11 @@ async function check(c: Common, flags: { strict: boolean; summary: boolean; json
   const exit = flags.strict && warnings.length > 0 ? 1 : 0;
   if (flags.json) {
     const out = flags.summary ? summariseCheckReport(report) : report;
-    console.log(JSON.stringify({ ...out, orgMode: modeJson(mode) }, null, 2));
+    console.log(JSON.stringify({ ...out, orgMode: modeJson(state) }, null, 2));
     return exit;
   }
   log(c, formatCensus(report));
-  log(c, modeLine(mode));
+  log(c, modeLine(state));
   // D-10: the featureGated tag is visible here and in the baseline JSON, never as a describe key.
   const gated = report.census.featureGatedFields;
   if (gated > 0) log(c, `${gated} feature-gated standard fields included (nullable; present in an org only when the feature is enabled)`);

@@ -5,8 +5,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { dropOrgMode, markArchiveLoaded, quote, readOrgMode, setArchiveLoadState, writeOrgMode } from "@orglet/schema";
+import { appendErasures, dropOrgMode, ensureErasureLedger, markArchiveLoaded, quote, readOrgMode, setArchiveLoadState, toCaseSafeId, withTransaction, writeOrgMode } from "@orglet/schema";
 import { openTestDb, type TestDb } from "../../../test/db.js";
+import { randomOrgId } from "../../../test/ids.js";
+import { dropLedgerRows } from "../../../test/archive.js";
 import { main } from "./main.js";
 
 const ACME = fileURLToPath(new URL("../../../examples/acme/", import.meta.url));
@@ -105,17 +107,46 @@ describe("check", () => {
     expect((await run())[1]).toBe(`mode: archive (as of ${AS_OF}, not loaded)`);
     expect((await run("--summary"))[1]).toBe(`mode: archive (as of ${AS_OF}, not loaded)`);
     const json = JSON.parse((await run("--json"))[0]!) as { orgMode: unknown };
-    expect(json.orgMode).toEqual({ mode: "archive", asOf: AS_OF, loaded: false, loadState: null });
+    expect(json.orgMode).toEqual({ mode: "archive", asOf: AS_OF, loaded: false, loadState: null, erased: null });
 
     await markArchiveLoaded(db.pool, s, "2026-03-01T00:00:00.000+0000");
     const all = await run();
     expect(all[1]).toBe(`mode: archive (as of ${AS_OF})`);
     const loaded = JSON.parse((await run("--json", "--summary"))[0]!) as { orgMode: unknown };
-    expect(loaded.orgMode).toEqual({ mode: "archive", asOf: AS_OF, loaded: true, loadState: "loaded" });
+    expect(loaded.orgMode).toEqual({ mode: "archive", asOf: AS_OF, loaded: true, loadState: "loaded", erased: null });
     for (const flags of [[], ["--summary"], ["--json"]]) {
       const out = (await run(...flags)).join("\n");
       expect(out).not.toContain("SECRET-SOURCE-TEXT");
       expect(out).not.toContain("/secret/blob/root");
+    }
+  });
+
+  it("check_reports_the_number_of_erased_records", async () => {
+    const s = newSchema();
+    const ORG = randomOrgId();
+    const ids = ["003000000000001", "003000000000002", "003000000000003"].map(toCaseSafeId);
+    await writeOrgMode(db.pool, s, { mode: "archive", asOf: AS_OF, sourceOrgId: ORG });
+    await markArchiveLoaded(db.pool, s, "2026-03-01T00:00:00.000+0000");
+    const run = async (...flags: string[]): Promise<string[]> => {
+      logs = [];
+      expect(await main(["check", "--project", ACME, "--db", db.url, "--org-schema", s, ...flags])).toBe(0);
+      return logs;
+    };
+    try {
+      await withTransaction(db.pool, ensureErasureLedger);
+      const none = await run();
+      expect(none[1]).not.toContain("records erased");
+      expect((JSON.parse((await run("--json"))[0]!) as { orgMode: { erased: number } }).orgMode.erased).toBe(0);
+      await withTransaction(db.pool, (client) => appendErasures(client, { sourceOrgId: ORG, reason: "test", operator: "test", orgSchema: s }, ids.map((recordId) => ({ recordId, objectName: "Contact" }))));
+      const text = await run();
+      expect(text[1]).toContain("3 records erased");
+      expect((JSON.parse((await run("--json"))[0]!) as { orgMode: { erased: number } }).orgMode.erased).toBe(3);
+      for (const flags of [[], ["--summary"], ["--json"]]) {
+        const out = (await run(...flags)).join("\n");
+        for (const id of ids) expect(out).not.toContain(id);
+      }
+    } finally {
+      await dropLedgerRows(db.pool, ORG);
     }
   });
 
