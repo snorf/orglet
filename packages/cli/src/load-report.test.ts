@@ -12,7 +12,8 @@ const report = (over: Partial<LoadReport> = {}): LoadReport => ({
     { object: "Contact", csvFiles: 2, loaded: 7, deleted: 1, skippedVersions: 3, ties: 0, rejected: 0, dangling: 2 },
     { object: "Widget__c", csvFiles: 1, loaded: 5, deleted: 0, skippedVersions: 0, ties: 1, rejected: 1, dangling: 0 },
   ],
-  totals: { objects: 2, loaded: 12, deleted: 1, skippedVersions: 3, ties: 1, rejected: 1, dangling: 2, unmodelledRecords: 0 },
+  ledgerSkipped: [],
+  totals: { objects: 2, loaded: 12, deleted: 1, skippedVersions: 3, ties: 1, rejected: 1, dangling: 2, unmodelledRecords: 0, ledgerSkipped: 0 },
   blobs: { references: 4, resolved: 3, missing: 1, invalidKey: 0, distinctBlobs: 3, distinctMissing: 1 },
   diagnostics: [
     { area: "archive-uncoercible", object: "Contact", field: "Birthdate", message: "Contact.Birthdate: 1 cells" },
@@ -56,5 +57,22 @@ describe("archive load report", () => {
       { area: "archive-uncoercible", severity: "info", count: 1 },
       { area: "archive-uncoercible", severity: "warning", count: 2 },
     ]);
+  });
+
+  it("the_summary_totals_line_counts_records_skipped_by_the_ledger", () => {
+    const base = report();
+    const r = report({ totals: { ...base.totals, ledgerSkipped: 4 } });
+    expect(formatLoadSummary(summariseLoadReport(r))[0]).toBe("totals: loaded 12 (deleted 1), versions skipped 3, ties 1, rejected 1, dangling 2, erased-skipped 4");
+  });
+
+  it("the_summary_never_names_an_object_skipped_by_the_ledger", () => {
+    const base = report();
+    const r = report({
+      ledgerSkipped: [{ object: "Secret__c", count: 2 }],
+      info: [...base.info, { severity: "info", area: "archive-ledger-skipped", object: "Secret__c", message: "Secret__c: 2 records in the backup not loaded; the erasure ledger lists them" }],
+    });
+    const summary = summariseLoadReport(r);
+    expect(formatLoadSummary(summary).join("\n") + JSON.stringify(summary)).not.toContain("Secret__c");
+    expect(summary.areas).toContainEqual({ area: "archive-ledger-skipped", severity: "info", count: 1 });
   });
 });

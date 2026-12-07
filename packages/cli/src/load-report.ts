@@ -52,7 +52,7 @@ export function formatLoadReport(report: LoadReport): string[] {
 /** --summary stdout lines: totals and per-area counts, no object or field names. */
 export function formatLoadSummary(summary: LoadSummary): string[] {
   const t = summary.totals;
-  const lines = [`totals: loaded ${t.loaded} (deleted ${t.deleted}), versions skipped ${t.skippedVersions}, ties ${t.ties}, rejected ${t.rejected}, dangling ${t.dangling}`];
+  const lines = [`totals: loaded ${t.loaded} (deleted ${t.deleted}), versions skipped ${t.skippedVersions}, ties ${t.ties}, rejected ${t.rejected}, dangling ${t.dangling}, erased-skipped ${t.ledgerSkipped}`];
   if (summary.blobs) lines.push(blobsLine(summary.blobs));
   for (const a of summary.areas) lines.push(`  ${a.area} ${a.severity} ${a.count}`);
   lines.push(verdict(summary));
