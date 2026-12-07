@@ -155,7 +155,7 @@ Plans:
 **Plans**: 8 plans in 5 waves
 Plans:
 - [ ] 19-01-PLAN.md — Erasure ledger in _orglet (keyed by source org Id), source_org_id on the mode row, per-file org Id test isolation
-- [ ] 19-02-PLAN.md — No HTTP path erases: Bulk hardDelete and SOAP emptyRecycleBin regression tests; dropBulkJobs takes a Queryable
+- [x] 19-02-PLAN.md — No HTTP path erases: Bulk hardDelete and SOAP emptyRecycleBin regression tests; dropBulkJobs takes a Queryable
 - [ ] 19-03-PLAN.md — Loader skips ledgered Ids, records the source org Id, reports ledger-skipped counts
 - [ ] 19-04-PLAN.md — Erased-record count in orglet check and GET /orglet/status
 - [ ] 19-05-PLAN.md — eraseArchive: Id parsing, gates, cascade closure, reference census, one-transaction hard delete + ledger + Bulk purge
@@ -210,7 +210,7 @@ Plans:
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
 | 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete    | 2026-11-21 |
 | 18. Archive Loader | v1.2 | 9/9 | Complete    | 2026-11-27 |
-| 19. Erasure | v1.2 | 0/0 | Not started | - |
+| 19. Erasure | v1.2 | 1/8 | In Progress|  |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
 | 21. Archive Acceptance | v1.2 | 0/0 | Not started | - |
 
@@ -222,7 +222,7 @@ Unsequenced ideas captured for a later milestone. 999.1-999.7 (the gaps observed
 
 **Goal:** Load __e platform events as objects that accept POST /sobjects (publish) and describe correctly but store nothing queryable, with an optional change-event stream, as groundwork for EVT-01 (CDC/Platform Events to Kafka/SQS). Removes UNSUPPORTED:object-kind for __e.
 **Requirements:** TBD
-**Plans:** 10/10 plans complete
+**Plans:** 1/8 plans executed
 
 Plans:
 - [ ] TBD (promote with /gsd:review-backlog when ready)
