@@ -57,7 +57,8 @@ export async function tableCounts(pool: Pool, orgSchema: string): Promise<Record
     const r = await pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM ${quote(orgSchema)}.${quote(table_name)}`);
     counts[`org.${table_name}`] = Number(r.rows[0]?.n ?? 0);
   }
-  for (const table_name of await internalOrgTables(pool)) {
+  // The erasure ledger is keyed by source org, not org schema (Phase 19 D-14), and another test file may create the table between two snapshots; ledger tests count it with ledgerCount.
+  for (const table_name of (await internalOrgTables(pool)).filter((t) => t !== "erasure_ledger")) {
     const r = await pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM ${quote("_orglet")}.${quote(table_name)} WHERE org_schema = $1`, [orgSchema]);
     counts[`_orglet.${table_name}`] = Number(r.rows[0]?.n ?? 0);
   }
@@ -69,4 +70,22 @@ export async function dropTestArchiveOrg(pool: Pool, orgSchema: string): Promise
   for (const table_name of await internalOrgTables(pool)) {
     await pool.query(`DELETE FROM ${quote("_orglet")}.${quote(table_name)} WHERE org_schema = $1`, [orgSchema]);
   }
+}
+
+async function ledgerExists(pool: Pool): Promise<boolean> {
+  const res = await pool.query<{ t: string | null }>(`SELECT to_regclass('_orglet.erasure_ledger')::text AS t`);
+  return res.rows[0]?.t != null;
+}
+
+/** Ledger rows of one source org (first 15 characters, as the ledger keys them); 0 without the table. */
+export async function ledgerCount(pool: Pool, sourceOrgId: string): Promise<number> {
+  if (!(await ledgerExists(pool))) return 0;
+  const res = await pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM ${quote("_orglet")}.${quote("erasure_ledger")} WHERE source_org_id = $1`, [sourceOrgId.slice(0, 15)]);
+  return Number(res.rows[0]?.n ?? 0);
+}
+
+/** The test-only way to remove ledger rows (D-15: no CLI path removes them). */
+export async function dropLedgerRows(pool: Pool, sourceOrgId: string): Promise<void> {
+  if (!(await ledgerExists(pool))) return;
+  await pool.query(`DELETE FROM ${quote("_orglet")}.${quote("erasure_ledger")} WHERE source_org_id = $1`, [sourceOrgId.slice(0, 15)]);
 }

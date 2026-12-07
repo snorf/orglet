@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { TestDb } from "../../../test/db.js";
 import { FIXTURE_ORG_ID, openFixtureIndex, openIndexFromRows } from "../../../test/heimdall.js";
+import { randomOrgId } from "../../../test/ids.js";
 import type { ObjectRow } from "./indexsql.js";
 import { failedBackupRuns, observedKeyPrefixes, readCsvPaths, resolveOrgId, streamWinners, type IndexWinner } from "./select.js";
 
@@ -38,6 +39,19 @@ describe("winner selection on the fixture index", () => {
     expect(winners.filter((w) => w.isDeleted)).toHaveLength(3);
     expect(winners.reduce((n, w) => n + w.versions - 1, 0)).toBe(20);
     expect(winners.some((w) => w.tied)).toBe(false);
+  });
+
+  it("a_rewritten_fixture_index_carries_only_the_given_org_id", async () => {
+    const org = randomOrgId();
+    const rewritten = await openFixtureIndex({ orgId: org });
+    try {
+      expect(await resolveOrgId(rewritten.pool)).toBe(org);
+      expect(await collect(streamWinners(rewritten.pool, org, undefined))).toHaveLength(68);
+      const stray = await rewritten.pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM backup_runs WHERE org_id <> $1`, [org]);
+      expect(stray.rows[0]?.n).toBe("0");
+    } finally {
+      await rewritten.close();
+    }
   });
 
   it("winners_stream_in_object_then_csv_then_id_order", async () => {
