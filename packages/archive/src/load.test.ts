@@ -6,11 +6,26 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DmlEngine, runQuery } from "@orglet/engine";
 import { freezeSchema, loadOrgSchema, type OrgSchema } from "@orglet/metadata";
-import { ARCHIVE_READER, columnName, dropOrgMode, isVirtual, normalizeId, quote, readOrgMode, reconcileKeyPrefixes, tableName, toCaseSafeId } from "@orglet/schema";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { dropTestArchiveOrg } from "../../../test/archive.js";
+import {
+  ARCHIVE_READER,
+  appendErasures,
+  columnName,
+  dropOrgMode,
+  ensureErasureLedger,
+  isVirtual,
+  normalizeId,
+  quote,
+  readOrgMode,
+  reconcileKeyPrefixes,
+  tableName,
+  toCaseSafeId,
+  withTransaction,
+} from "@orglet/schema";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { dropLedgerRows, dropTestArchiveOrg } from "../../../test/archive.js";
 import { openTestDb, usingPglite, type TestDb } from "../../../test/db.js";
 import { FIXTURE_ORG_ID, FIXTURE_STORE_ROOT, openFixtureIndex } from "../../../test/heimdall.js";
+import { randomOrgId } from "../../../test/ids.js";
 import { parseBulkCsv, type BulkCsv } from "./csv.js";
 import { epochSeconds } from "./keys.js";
 import { loadArchive, type LoadOptions, type LoadReport } from "./load.js";
@@ -514,5 +529,129 @@ describe("archive load aborts and refusals", () => {
     const report = await runLoad(S, copy);
     await expectFailed(S, report);
     expect(JSON.stringify(report)).not.toContain("SENTINEL");
+  });
+});
+
+describe("erasure ledger", () => {
+  // Never FIXTURE_ORG_ID: the ledger is cross-schema, and other describes and files load that org Id and assert exact counts.
+  const LEDGER_ORG = randomOrgId();
+  let ledgerIndex: TestDb;
+
+  beforeAll(async () => {
+    ledgerIndex = await openFixtureIndex({ orgId: LEDGER_ORG });
+  });
+  afterEach(async () => {
+    await dropLedgerRows(target.pool, LEDGER_ORG);
+  });
+  afterAll(async () => {
+    await ledgerIndex.close();
+  });
+
+  async function loadFrom(from: TestDb, orgSchema: string): Promise<LoadReport> {
+    return runLoad(orgSchema, { index: from.pool });
+  }
+
+  async function ledger(org: string, ids: { recordId: string; objectName: string }[]): Promise<void> {
+    await withTransaction(target.pool, async (c) => {
+      await ensureErasureLedger(c);
+      await appendErasures(c, { sourceOrgId: org, reason: "T-1", operator: "test", orgSchema: "n/a" }, ids);
+    });
+  }
+
+  async function countRows(orgSchema: string, objectName: string): Promise<number> {
+    const obj = (await frozen()).getObject(objectName);
+    if (!obj) throw new Error(`no ${objectName}`);
+    const r = await target.pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM ${quote(orgSchema)}.${quote(tableName(obj))}`);
+    return Number(r.rows[0]?.n);
+  }
+
+  it("the_loader_records_the_source_org_id_on_the_mode_row", async () => {
+    const S = freshSchema();
+    expect((await loadFrom(ledgerIndex, S)).state).toBe("loaded");
+    expect((await readOrgMode(target.pool, S)).sourceOrgId).toBe(LEDGER_ORG);
+  });
+
+  it("ledgered_records_are_skipped_on_load_and_never_written", async () => {
+    const B = freshSchema();
+    const baseline = await loadFrom(ledgerIndex, B);
+    expect(baseline.state).toBe("loaded");
+    const contact = (await frozen()).getObject("Contact");
+    if (!contact) throw new Error("no Contact");
+    const picked = await target.pool.query<{ id: string }>(`SELECT id FROM ${quote(B)}.${quote(tableName(contact))} WHERE isdeleted = false ORDER BY id LIMIT 2`);
+    const ids = picked.rows.map((r) => r.id);
+    expect(ids).toHaveLength(2);
+    await ledger(LEDGER_ORG, ids.map((recordId) => ({ recordId, objectName: "Contact" })));
+
+    const S = freshSchema();
+    const report = await loadFrom(ledgerIndex, S);
+    expect(report.state).toBe("loaded");
+    const left = await target.pool.query<{ n: string }>(`SELECT count(*)::text AS n FROM ${quote(S)}.${quote(tableName(contact))} WHERE id = ANY($1)`, [ids]);
+    expect(Number(left.rows[0]?.n)).toBe(0);
+    expect(report.ledgerSkipped).toEqual([{ object: "Contact", count: 2 }]);
+    expect(report.totals.ledgerSkipped).toBe(2);
+    expect(report.totals.loaded).toBe(baseline.totals.loaded - 2);
+    const infos = report.info.filter((i) => i.area === "archive-ledger-skipped");
+    expect(infos).toHaveLength(1);
+    expect(infos[0]?.object).toBe("Contact");
+    expect(report.diagnostics.some((d) => d.area === "archive-ledger-skipped")).toBe(false);
+    expect(report.warnings.length).toBe(baseline.warnings.length);
+  });
+
+  it("a_fifteen_character_index_id_is_skipped_by_an_eighteen_character_ledger_row", async () => {
+    const ORG2 = randomOrgId();
+    const second = await openFixtureIndex({ orgId: ORG2 });
+    try {
+      const baseline = await loadFrom(second, freshSchema());
+      const baseCount = baseline.objects.find((o) => o.object === "Opportunity")?.loaded ?? 0;
+      const pick = await second.pool.query<{ id: string }>("SELECT DISTINCT id FROM objects WHERE object_name = 'Opportunity' ORDER BY id LIMIT 1");
+      const x = pick.rows[0]?.id;
+      if (x === undefined) throw new Error("no Opportunity in the index");
+      await second.pool.query("UPDATE objects SET id = left(id, 15) WHERE id = $1", [x]);
+      await ledger(ORG2, [{ recordId: toCaseSafeId(x.slice(0, 15)), objectName: "Opportunity" }]);
+
+      const S = freshSchema();
+      const report = await loadFrom(second, S);
+      expect(report.state).toBe("loaded");
+      expect(await countRows(S, "Opportunity")).toBe(baseCount - 1);
+      expect(report.ledgerSkipped).toEqual([{ object: "Opportunity", count: 1 }]);
+    } finally {
+      await second.close();
+      await dropLedgerRows(target.pool, ORG2);
+    }
+  });
+
+  it("an_object_whose_every_record_is_ledgered_loads_no_rows_and_reports_the_skip", async () => {
+    const ids = await ledgerIndex.pool.query<{ id: string }>("SELECT DISTINCT id FROM objects WHERE object_name = 'UpsertTable__c'");
+    const distinct = new Set(ids.rows.map((r) => r.id.slice(0, 15)));
+    expect(distinct.size).toBeGreaterThan(0);
+    await ledger(LEDGER_ORG, ids.rows.map((r) => ({ recordId: normalizeId(r.id), objectName: "UpsertTable__c" })));
+
+    const S = freshSchema();
+    const report = await loadFrom(ledgerIndex, S);
+    expect(report.state).toBe("loaded");
+    expect(await countRows(S, "UpsertTable__c")).toBe(0);
+    expect(report.ledgerSkipped).toContainEqual({ object: "UpsertTable__c", count: distinct.size });
+  });
+
+  it("ledger_rows_of_another_source_org_are_ignored", async () => {
+    const OTHER = randomOrgId();
+    try {
+      const B = freshSchema();
+      const baseline = await loadFrom(ledgerIndex, B);
+      const contact = (await frozen()).getObject("Contact");
+      if (!contact) throw new Error("no Contact");
+      const picked = await target.pool.query<{ id: string }>(`SELECT id FROM ${quote(B)}.${quote(tableName(contact))} ORDER BY id LIMIT 1`);
+      const id = picked.rows[0]?.id;
+      if (id === undefined) throw new Error("no Contact row");
+      await ledger(OTHER, [{ recordId: id, objectName: "Contact" }]);
+
+      const S = freshSchema();
+      const report = await loadFrom(ledgerIndex, S);
+      expect(report.ledgerSkipped).toEqual([]);
+      expect(report.totals.loaded).toBe(baseline.totals.loaded);
+      expect(await countRows(S, "Contact")).toBe(await countRows(B, "Contact"));
+    } finally {
+      await dropLedgerRows(target.pool, OTHER);
+    }
   });
 });
