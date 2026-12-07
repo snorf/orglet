@@ -158,7 +158,7 @@ Plans:
 - [x] 19-02-PLAN.md — No HTTP path erases: Bulk hardDelete and SOAP emptyRecycleBin regression tests; dropBulkJobs takes a Queryable
 - [x] 19-03-PLAN.md — Loader skips ledgered Ids, records the source org Id, reports ledger-skipped counts
 - [x] 19-04-PLAN.md — Erased-record count in orglet check and GET /orglet/status
-- [ ] 19-05-PLAN.md — eraseArchive: Id parsing, gates, cascade closure, reference census, one-transaction hard delete + ledger + Bulk purge
+- [x] 19-05-PLAN.md — eraseArchive: Id parsing, gates, cascade closure, reference census, one-transaction hard delete + ledger + Bulk purge
 - [ ] 19-06-PLAN.md — Residue proofs: reload after reset, Bulk purge, Content rows, cascade cycle, frozen roll-ups, leftover scan
 - [ ] 19-07-PLAN.md — `orglet archive erase` CLI: dry run by default, counts-only report, reset survival, output hygiene
 - [ ] 19-08-PLAN.md — README erase section and the pglite + Postgres phase gate
@@ -210,7 +210,7 @@ Plans:
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
 | 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete    | 2026-11-21 |
 | 18. Archive Loader | v1.2 | 9/9 | Complete    | 2026-11-27 |
-| 19. Erasure | v1.2 | 4/8 | In Progress|  |
+| 19. Erasure | v1.2 | 5/8 | In Progress|  |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
 | 21. Archive Acceptance | v1.2 | 0/0 | Not started | - |
 
