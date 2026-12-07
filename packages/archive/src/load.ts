@@ -2,6 +2,8 @@
  * orglet archive load (Phase 18): fills an empty archive org from a Heimdall index plus object store. Selection happens in the index, each CSV is read once,
  * rows go straight to the target through a sink, one transaction per object; everything the load cannot hold is counted by name, never echoed (D-15).
  *
+ * Records listed in the erasure ledger (Phase 19) are dropped from the winner stream before any CSV is read.
+ *
  * Memory: one map entry per winner of the CSV being read (15-character Id, version, flags), one LOAD_BATCH_ROWS batch, one index fetch batch and the csv_id -> path map.
  */
 import type { Readable } from "node:stream";
@@ -20,6 +22,7 @@ import {
   formatSalesforceDatetime,
   markArchiveLoaded,
   quote,
+  readErasedIdSet,
   readOrgMode,
   setArchiveLoadState,
   tableName,
@@ -34,6 +37,7 @@ import { readBulkCsv } from "./csvstream.js";
 import { epochSeconds } from "./keys.js";
 import { ObjectNotFoundError, blobStoreConfigFor, normalizeS3Path, type ObjectStore, type StoreLocation } from "./objectstore.js";
 import { ArchiveOrgError, createArchiveOrg } from "./org.js";
+import { sanitizeError } from "./sanitize.js";
 import { planCsvColumns, type CsvColumnPlan } from "./plan.js";
 import { deriveKeyPrefixMapping, preflightKeyPrefixes, readPersistedKeyPrefixes } from "./preflight.js";
 import { ArchiveIndexError, failedBackupRuns, observedKeyPrefixes, readCsvPaths, resolveOrgId, streamWinners, type IndexWinner } from "./select.js";
@@ -83,6 +87,8 @@ export interface LoadTotals {
   rejected: number;
   dangling: number;
   unmodelledRecords: number;
+  /** Phase 19 D-18: winners not loaded because the erasure ledger lists them. */
+  ledgerSkipped: number;
 }
 
 export interface LoadReport {
@@ -92,6 +98,8 @@ export interface LoadReport {
   asOf: string | null;
   sink: "copy" | "insert" | null;
   objects: ObjectLoadReport[];
+  /** Phase 19 D-18: per object, records skipped because the erasure ledger lists them; counts only, sorted by object (code point). */
+  ledgerSkipped: { object: string; count: number }[];
   totals: LoadTotals;
   blobs: BlobCheckResult | null;
   /** UNSUPPORTED:archive-* (warnings). */
@@ -169,33 +177,28 @@ async function* groupsOf(winners: AsyncIterable<IndexWinner>): AsyncGenerator<Gr
 }
 
 function sanitizeAbort(err: unknown): string {
-  if (
-    err instanceof ArchiveLoadError ||
-    err instanceof ArchiveIndexError ||
-    err instanceof KeyPrefixError ||
-    err instanceof ArchiveOrgError ||
-    err instanceof ObjectNotFoundError ||
-    err instanceof ArchiveCsvError
-  ) {
-    return err.message;
+  return sanitizeError(err, [ArchiveLoadError, ArchiveIndexError, KeyPrefixError, ArchiveOrgError, ObjectNotFoundError, ArchiveCsvError]);
+}
+
+const byObject = ([a]: [string, number], [b]: [string, number]): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Phase 19 ERASE-02: a ledgered record is dropped before its CSV is read, so no row of it is ever written; skips are counted per object, Ids are never kept. */
+async function* withoutErased(winners: AsyncIterable<IndexWinner>, erased: ReadonlySet<string>, skipped: Map<string, number>): AsyncGenerator<IndexWinner> {
+  for await (const w of winners) {
+    if (erased.size > 0 && erased.has(w.id.slice(0, 15))) {
+      bump(skipped, w.objectName);
+      continue;
+    }
+    yield w;
   }
-  const e = err as { code?: unknown; table?: unknown; column?: unknown; constraint?: unknown; name?: unknown } | null;
-  if (typeof e === "object" && e !== null && typeof e.code === "string" && e.code.length === 5) {
-    let text = `database error ${e.code}`;
-    if (typeof e.table === "string") text += ` on ${e.table}`;
-    if (typeof e.column === "string") text += ` column ${e.column}`;
-    if (typeof e.constraint === "string") text += ` constraint ${e.constraint}`;
-    return text;
-  }
-  return `unexpected ${typeof e === "object" && e !== null && typeof e.name === "string" ? e.name : "error"}`;
 }
 
 function emptyTally(): ObjectTally {
   return { uncoercible: new Map(), picklist: new Map(), length: new Map(), required: new Map(), lacking: new Map(), duplicates: new Map(), derived: new Set(), noModstampKeys: [] };
 }
 
-function sumTotals(objects: ObjectLoadReport[], unmodelledRecords: number): LoadTotals {
-  const t: LoadTotals = { objects: objects.length, loaded: 0, deleted: 0, skippedVersions: 0, ties: 0, rejected: 0, dangling: 0, unmodelledRecords };
+function sumTotals(objects: ObjectLoadReport[], unmodelledRecords: number, ledgerSkipped: number): LoadTotals {
+  const t: LoadTotals = { objects: objects.length, loaded: 0, deleted: 0, skippedVersions: 0, ties: 0, rejected: 0, dangling: 0, unmodelledRecords, ledgerSkipped };
   for (const o of objects) {
     t.loaded += o.loaded;
     t.deleted += o.deleted;
@@ -219,6 +222,7 @@ export async function loadArchive(target: Pool, build: BuildResult, options: Loa
   let createdWarnings: string[] = [];
   let created = false;
   let active: ObjectRun | undefined;
+  const skipped = new Map<string, number>();
 
   const report = (state: LoadReport["state"], abort: LoadReport["abort"]): LoadReport => ({
     version: 1,
@@ -226,7 +230,8 @@ export async function loadArchive(target: Pool, build: BuildResult, options: Loa
     asOf,
     sink: sinkKind,
     objects,
-    totals: sumTotals(objects, unmodelledRecords),
+    ledgerSkipped: [...skipped].sort(byObject).map(([object, count]) => ({ object, count })),
+    totals: sumTotals(objects, unmodelledRecords, [...skipped.values()].reduce((a, b) => a + b, 0)),
     blobs,
     diagnostics: diag.diagnostics,
     warnings: [...createdWarnings, ...diag.warnings],
@@ -250,6 +255,7 @@ export async function loadArchive(target: Pool, build: BuildResult, options: Loa
       versionBound = parsed.versionBound;
     }
     const orgId = await resolveOrgId(index, options.orgId);
+    const erased = await readErasedIdSet(target, orgId);
     hint = "reset";
     const existing = await readOrgMode(target, orgSchema);
     const tables = await target.query<{ n: string }>("SELECT count(*)::text AS n FROM information_schema.tables WHERE table_schema = $1", [orgSchema]);
@@ -278,6 +284,7 @@ export async function loadArchive(target: Pool, build: BuildResult, options: Loa
       blobStore: blobStoreConfigFor(location, orgId),
       keyPrefixes: mapping,
       loadState: "loading",
+      sourceOrgId: orgId,
     });
     hint = "reset";
     createdWarnings = org.warnings;
@@ -321,7 +328,7 @@ export async function loadArchive(target: Pool, build: BuildResult, options: Loa
     };
 
     try {
-      for await (const group of groupsOf(streamWinners(index, orgId, versionBound))) {
+      for await (const group of groupsOf(withoutErased(streamWinners(index, orgId, versionBound), erased, skipped))) {
         if (active !== undefined && active.obj.name !== group.objectName) await finishObject();
         if (active === undefined) flushSkipped();
         const first = group.winners[0];
@@ -371,6 +378,10 @@ export async function loadArchive(target: Pool, build: BuildResult, options: Loa
         run.client.release();
       }
       throw err;
+    }
+
+    for (const [object, count] of [...skipped].sort(byObject)) {
+      addInfo("archive-ledger-skipped", `${object}: ${count} records in the backup not loaded; the erasure ledger lists them`, object);
     }
 
     // 4. Census (LOAD-06).
