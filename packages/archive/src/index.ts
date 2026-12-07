@@ -1,4 +1,4 @@
-// @orglet/archive: Heimdall backup format rules and archive orgs (creation, identity, read-only blob store) shared by the fixture generator, the loader and orglet up
+// @orglet/archive: Heimdall backup format rules and archive orgs (creation, identity, read-only blob store) shared by the fixture generator, the loader, erasure and orglet up
 export { csvKey, blobObjectKey, periodSegment, periodInt, epochSeconds } from "./keys.js";
 export type { CsvKeyParts } from "./keys.js";
 export { heimdallColumns, heimdallSoql, soqlDatetime, objectRecordName, objectMetadata, NAME_FIELDS, CONTENT_VERSION_METADATA_FIELDS } from "./columns.js";
@@ -18,3 +18,5 @@ export type { LoadOptions, LoadReport, LoadTotals, ObjectLoadReport } from "./lo
 export { openIndexPool, ArchiveIndexError } from "./select.js";
 export type { BlobCheckResult } from "./blobcheck.js";
 export type { SinkChoice } from "./sink.js";
+export { ArchiveEraseError, ERASE_NOTICES, ERASE_OPERATOR_PATTERN, ERASE_REASON_PATTERN, eraseArchive, parseEraseIds } from "./erase.js";
+export type { EraseInputId, EraseObjectReport, EraseOptions, EraseReport, ParsedEraseIds } from "./erase.js";
