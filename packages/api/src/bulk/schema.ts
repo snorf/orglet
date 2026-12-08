@@ -131,16 +131,20 @@ export async function prepareBulk(pool: Pool, orgSchema: string): Promise<Prepar
   return { reconciled, purged };
 }
 
-/** Remove one org's jobs (results cascade); safe when the tables were never created, leaves other orgs and key prefixes alone (D-02). */
-export async function dropBulkJobs(pool: Pool, orgSchema: string): Promise<number> {
+/**
+ * Remove one org's jobs (results cascade); safe when the tables were never created, leaves other orgs and key prefixes alone (D-02).
+ * Removes every Bulk job of one org schema (results and rows cascade). Runs on a Pool (orglet reset) or on a transaction client
+ * (orglet archive erase, Phase 19 D-07).
+ */
+export async function dropBulkJobs(db: Queryable, orgSchema: string): Promise<number> {
   let n = 0;
   for (const [reg, table] of [
     [`${INTERNAL_SCHEMA}.bulk_ingest_jobs`, INGEST_JOBS],
     [`${INTERNAL_SCHEMA}.bulk_query_jobs`, QUERY_JOBS],
   ] as const) {
-    const exists = await pool.query<{ t: string | null }>("SELECT to_regclass($1)::text AS t", [reg]);
+    const exists = await db.query<{ t: string | null }>("SELECT to_regclass($1)::text AS t", [reg]);
     if (exists.rows[0] === undefined || exists.rows[0].t === null) continue;
-    const res = await pool.query(`DELETE FROM ${table} WHERE org_schema = $1`, [orgSchema]);
+    const res = await db.query(`DELETE FROM ${table} WHERE org_schema = $1`, [orgSchema]);
     n += res.rowCount ?? 0;
   }
   return n;

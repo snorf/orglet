@@ -45,58 +45,61 @@ superseded by FILE-03..FILE-09 below; **FILE-02** stays deferred.
 
 ### Archive mode (read-only)
 
-- [ ] **ARCH-01**: The org mode (`live` | `archive`, with the as-of date and source description) is
+- [x] **ARCH-01**: The org mode (`live` | `archive`, with the as-of date and source description) is
   persisted in `_orglet` by `archive load` and read by `up`; an archive org cannot be started writable
   and no flag overrides it. `orglet check`, `/services/data/vXX.X/limits` (or org info) and the UI show
   the mode and as-of date
-- [ ] **ARCH-02**: In archive mode every write is refused with one real Salesforce status code (chosen
+  - Note (Phase 17, 2026-11-21): Phase 17 delivered persistence in `_orglet.org_mode` (written by
+    `createArchiveOrg`), read-by-`up`, no override, and mode/as-of in `orglet check`, `GET /orglet/status`
+    (D-20) and the UI. The box stays open until `archive load` (Phase 18, LOAD-*) is the writer.
+- [x] **ARCH-02**: In archive mode every write is refused with one real Salesforce status code (chosen
   in discuss-phase) and HTTP 403: REST sobjects insert/update/upsert/delete/undelete, composite (per
   subrequest), Bulk 2.0 ingest at job creation, SOAP, `emptyRecycleBin`. Reads work unchanged: query,
   queryAll, describe, limits, Bulk 2.0 query, `VersionData`. jsforce and simple-salesforce surface the
   code without retrying
-- [ ] **ARCH-03**: `up` on an archive org writes no data: no bootstrap rows, no `__mdt` sync, no roll-up
+- [x] **ARCH-03**: `up` on an archive org writes no data: no bootstrap rows, no `__mdt` sync, no roll-up
   backfill, no formula roll-up admission removing columns; a second `up` leaves every table's row count
   unchanged. Login still works with a synthetic admin session
-- [ ] **ARCH-04**: Formula and roll-up fields of an archive org are stored columns holding the backed-up
+- [x] **ARCH-04**: Formula and roll-up fields of an archive org are stored columns holding the backed-up
   values: selectable, filterable and orderable in SOQL, never recomputed, with describe still reporting
   `calculated: true`. Text formulas use `text`, numeric formulas unconstrained `numeric`; the next `up`
   reports no `schema-drop`/`schema-narrow` for them
 
 ### Archive loader
 
-- [ ] **LOAD-01**: `orglet archive load` reads a Heimdall index (Postgres tables `objects`, `csvfiles`,
+- [x] **LOAD-01**: `orglet archive load` reads a Heimdall index (Postgres tables `objects`, `csvfiles`,
   `backup_runs`, via a read-only connection URL) and an object store (S3-compatible endpoint or a local
   directory mirroring the key layout) and loads the latest version of every record of every object the
   retrieve models into an empty target org, with a documented total order for ties (period, version,
   csv_id, row); 15-character Ids are normalised to 18
-- [ ] **LOAD-02**: `--as-of <ISO date>` loads the latest version with `SystemModstamp <= date` instead;
+- [x] **LOAD-02**: `--as-of <ISO date>` loads the latest version with `SystemModstamp <= date` instead;
   the date is persisted in the org mode (ARCH-01)
-- [ ] **LOAD-03**: Rows from `<Object>_deleted` folders (`IsDeleted = true`) load as soft-deleted and
+- [x] **LOAD-03**: Rows from `<Object>_deleted` folders (`IsDeleted = true`) load as soft-deleted and
   are visible only through `queryAll`
-- [ ] **LOAD-04**: Custom-object key prefixes are derived from the loaded Ids and registered through the
+- [x] **LOAD-04**: Custom-object key prefixes are derived from the loaded Ids and registered through the
   existing prefix reconciliation before any row is written; a prefix conflict aborts the load
-- [ ] **LOAD-05**: Values are coerced from Bulk 2.0 CSV conventions (datetime `+0000`, empty vs null per
+- [x] **LOAD-05**: Values are coerced from Bulk 2.0 CSV conventions (datetime `+0000`, empty vs null per
   type, booleans, multi-picklists, numeric scale) by a lenient archive coercer; rows the schema cannot
   hold and CSV columns the retrieve lacks are counted per object and field as `UNSUPPORTED:archive-*`
   diagnostics that never echo cell values, and are never dropped silently
-- [ ] **LOAD-06**: References to records absent from the load (users, deleted parents, unmodelled
+- [x] **LOAD-06**: References to records absent from the load (users, deleted parents, unmodelled
   polymorphic targets) are counted per object and field as `UNSUPPORTED:archive-dangling-reference`
   in the load report and never nulled silently (whether foreign keys exist in archive-mode DDL is a
   discuss-phase decision)
-- [ ] **LOAD-07**: The load streams: each CSV is read once, rows are written in batches through a sink
+- [x] **LOAD-07**: The load streams: each CSV is read once, rows are written in batches through a sink
   with a `COPY` implementation on Postgres and a portable `INSERT` implementation on pglite, and a test
   proves both produce identical tables; memory does not grow with CSV size
-- [ ] **LOAD-08**: The load report lists per object the rows loaded, deleted rows, versions skipped,
+- [x] **LOAD-08**: The load report lists per object the rows loaded, deleted rows, versions skipped,
   dangling-reference counts and blob references resolved/missing, with `--summary` and `--json` like
   `check`; the command exits non-zero on abort and never prints record values
 
 ### Erasure
 
-- [ ] **ERASE-01**: `orglet archive erase` hard-deletes the records named by `--id` or `--ids-file`
+- [x] **ERASE-01**: `orglet archive erase` hard-deletes the records named by `--id` or `--ids-file`
   (optional cascade to children, `--dry-run` first) through SQL outside `DmlEngine`; erased rows are
   invisible to `query` and `queryAll`. No HTTP path performs an erasure: `emptyRecycleBin` and Bulk
   `hardDelete` are refused like every other write in archive mode
-- [ ] **ERASE-02**: Every erasure is appended to a ledger in `_orglet` (object, Id, timestamp, reason,
+- [x] **ERASE-02**: Every erasure is appended to a ledger in `_orglet` (object, Id, timestamp, reason,
   operator) that never stores erased values; `archive load` skips ledgered Ids so a reload from the
   unchanged backup cannot resurrect them; the ledger survives `reset`
 
@@ -211,20 +214,20 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FILE-07 | Phase 15 | Complete |
 | FILE-08 | Phase 15 | Complete |
 | FILE-09 | Phase 15 | Complete |
-| ARCH-01 | Phase 17 | Pending |
-| ARCH-02 | Phase 17 | Pending |
-| ARCH-03 | Phase 17 | Pending |
-| ARCH-04 | Phase 17 | Pending |
-| LOAD-01 | Phase 18 | Pending |
-| LOAD-02 | Phase 18 | Pending |
-| LOAD-03 | Phase 18 | Pending |
-| LOAD-04 | Phase 18 | Pending |
-| LOAD-05 | Phase 18 | Pending |
-| LOAD-06 | Phase 18 | Pending |
-| LOAD-07 | Phase 18 | Pending |
-| LOAD-08 | Phase 18 | Pending |
-| ERASE-01 | Phase 19 | Pending |
-| ERASE-02 | Phase 19 | Pending |
+| ARCH-01 | Phase 17 | Complete |
+| ARCH-02 | Phase 17 | Complete |
+| ARCH-03 | Phase 17 | Complete |
+| ARCH-04 | Phase 17 | Complete |
+| LOAD-01 | Phase 18 | Complete |
+| LOAD-02 | Phase 18 | Complete |
+| LOAD-03 | Phase 18 | Complete |
+| LOAD-04 | Phase 18 | Complete |
+| LOAD-05 | Phase 18 | Complete |
+| LOAD-06 | Phase 18 | Complete |
+| LOAD-07 | Phase 18 | Complete |
+| LOAD-08 | Phase 18 | Complete |
+| ERASE-01 | Phase 19 | Complete |
+| ERASE-02 | Phase 19 | Complete |
 | BROWSE-01 | Phase 20 | Pending |
 | BROWSE-02 | Phase 20 | Pending |
 | BROWSE-03 | Phase 20 | Pending |

@@ -2,7 +2,7 @@
  * Compiles every validation rule, formula field and default-value expression in the schema
  * once, and computes read-time projections (formula and compound fields) on rows.
  */
-import { formatDiagnostic, pushDiagnostic, type FieldDef, type FormulaFailure, type OrgSchema, type SObjectDef, type ValidationRuleDef } from "@orglet/metadata";
+import { formatDiagnostic, isComputed, pushDiagnostic, type FieldDef, type FormulaFailure, type OrgSchema, type SObjectDef, type ValidationRuleDef } from "@orglet/metadata";
 import { compileFormula, dependencyOrder, evaluateCompiled, FormulaCompileError, type CompiledFormula, type CustomMetadataValues, type EvaluationContext, type FormulaDependencies, type FormulaResult, type GlobalRoot, type RecordData, type RecordValue } from "@orglet/formula";
 
 import type { CustomMetadataPlan } from "./seed.js";
@@ -56,7 +56,7 @@ export class FormulaRegistry {
         key,
         dependencyOrder(
           obj.fields
-            .filter((f) => f.formula !== undefined)
+            .filter((f) => isComputed(f)) // Phase 17 D-19: frozen formulas are stored backed-up values; never compiled or evaluated.
             .flatMap((field) => {
               const compiled = this.tryCompile(field.formula ?? "", obj, "formula_field", `formula field ${obj.name}.${field.name}`, field.name, field.formulaTreatBlanksAs);
               return compiled ? [{ field, compiled }] : [];

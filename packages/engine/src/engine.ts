@@ -27,7 +27,7 @@ import {
 import { asString, type EvaluationContext, type RecordData } from "@orglet/formula";
 import { InlineBlobStore, type BlobStore } from "./blobs.js";
 import { coerceRecord, coerceValue } from "./coerce.js";
-import { Errors, failure, saveError, unknownSObject, type SaveError, type SaveResult } from "./errors.js";
+import { Errors, failure, readOnlyArchive, saveError, unknownSObject, type SaveError, type SaveResult } from "./errors.js";
 import { ChangeBus, type ChangeEvent, type ChangeType } from "./events.js";
 import { finishVersion, mirrorDocument, placeVersion, prepareVersion, type PreparedFile } from "./files.js";
 import { applyCompoundFields, applyFormulaFields, FormulaRegistry } from "./formulas.js";
@@ -51,6 +51,10 @@ export interface EngineOptions {
   importMode?: boolean;
   /** Where file bytes live; defaults to the inline bytea store. Archive mode plugs its external store in here, Phase 17/18. */
   blobs?: BlobStore;
+  /** Phase 17 (D-05, D-13): an archive org refuses every DML call first, before rules, hooks or lookups. Default "live". Mutually exclusive with importMode. */
+  mode?: "live" | "archive";
+  /** Archive only: the backup's as-of date, named in the refusal message. */
+  asOf?: string;
 }
 
 /**
@@ -118,12 +122,17 @@ export class DmlEngine {
   readonly orgSchema: string;
   readonly importMode: boolean;
   readonly blobs: BlobStore;
+  readonly mode: "live" | "archive";
+  readonly asOf: string | undefined;
 
   constructor(
     readonly pool: Pool,
     readonly schema: OrgSchema,
     options: EngineOptions = {},
   ) {
+    this.mode = options.mode ?? "live";
+    this.asOf = options.asOf;
+    if (this.mode === "archive" && options.importMode === true) throw new Error("DmlEngine: importMode cannot be combined with an archive org; archive orgs are read-only (Phase 17 D-05)");
     this.orgSchema = options.orgSchema ?? DEFAULT_ORG_SCHEMA;
     this.store = new Store(schema, this.orgSchema);
     this.formulas = new FormulaRegistry(schema, options.customMetadata);
@@ -145,6 +154,11 @@ export class DmlEngine {
     const obj = this.schema.getObject(name);
     if (!obj) throw unknownSObject(name);
     return obj;
+  }
+
+  // D-05: refuse first, so no validation rule, trigger executor or lookup runs; importMode cannot reach here (constructor).
+  private refuseArchive(): void {
+    if (this.mode === "archive") throw readOnlyArchive(this.asOf);
   }
 
   /**
@@ -172,6 +186,7 @@ export class DmlEngine {
   // Public DML
 
   async insert(session: Session, sobject: string, inputs: Record<string, unknown>[], options: DmlOptions = {}): Promise<SaveResult[]> {
+    this.refuseArchive();
     const obj = this.object(sobject);
     const refused = this.refuse(obj, "insert", inputs.length);
     if (refused) return refused;
@@ -183,6 +198,7 @@ export class DmlEngine {
   }
 
   async update(session: Session, sobject: string, inputs: Record<string, unknown>[], options: DmlOptions = {}): Promise<SaveResult[]> {
+    this.refuseArchive();
     const obj = this.object(sobject);
     const refused = this.refuse(obj, "update", inputs.length);
     if (refused) return refused;
@@ -195,6 +211,7 @@ export class DmlEngine {
   }
 
   async upsert(session: Session, sobject: string, externalIdField: string, inputs: Record<string, unknown>[], options: DmlOptions = {}): Promise<SaveResult[]> {
+    this.refuseArchive();
     const obj = this.object(sobject);
     const refused = this.refuse(obj, "upsert", inputs.length);
     if (refused) return refused;
@@ -239,6 +256,7 @@ export class DmlEngine {
   }
 
   async delete(session: Session, sobject: string, ids: string[], options: DmlOptions = {}): Promise<SaveResult[]> {
+    this.refuseArchive();
     const obj = this.object(sobject);
     const refused = this.refuse(obj, "delete", ids.length);
     if (refused) return refused;
@@ -251,6 +269,7 @@ export class DmlEngine {
   }
 
   async undelete(session: Session, sobject: string, ids: string[], options: DmlOptions = {}): Promise<SaveResult[]> {
+    this.refuseArchive();
     const obj = this.object(sobject);
     const refused = this.refuse(obj, "undelete", ids.length);
     if (refused) return refused;
@@ -724,6 +743,7 @@ export class DmlEngine {
    * `orglet rollup --recompute` (ROLLX-01) can reuse it.
    */
   async backfillFormulaRollups(): Promise<string[]> {
+    this.refuseArchive();
     await ensureRollupBackfillTable(this.pool);
     const done = await completedRollupBackfills(this.pool, this.orgSchema);
     const todo = this.rollups

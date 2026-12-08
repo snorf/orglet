@@ -8,6 +8,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, 
 import formbody from "@fastify/formbody";
 import type { DmlEngine, Session } from "@orglet/engine";
 import { DmlError } from "@orglet/engine";
+import { LIVE_MODE, type OrgMode } from "@orglet/schema";
 import { SoqlError } from "@orglet/soql";
 import { SessionStore, bearerToken, type AuthConfig, type LoginResult } from "./auth.js";
 import { registerLoginRoutes } from "./routes/login.js";
@@ -16,6 +17,7 @@ import { registerQueryRoutes } from "./routes/query.js";
 import { registerCompositeRoutes } from "./routes/composite.js";
 import { registerBulkRoutes } from "./routes/bulk.js";
 import { registerMiscRoutes } from "./routes/misc.js";
+import { recordRoutes, registerReadOnlyGuard } from "./readonly.js";
 
 export interface ApiOptions {
   engine: DmlEngine;
@@ -25,6 +27,8 @@ export interface ApiOptions {
   /** Default API version for internally generated URLs. */
   defaultVersion?: string;
   logger?: FastifyServerOptions["logger"];
+  /** Phase 17 D-13: the org's persisted mode, read once at startup. Default live. Must match engine.mode. */
+  orgMode?: OrgMode;
 }
 
 export interface ApiContext {
@@ -37,6 +41,7 @@ export interface ApiContext {
   unsupported: Set<string>;
   /** Live query locators for nextRecordsUrl. */
   locators: Map<string, { q: string; all: boolean; created: number }>;
+  orgMode: OrgMode;
 }
 
 declare module "fastify" {
@@ -86,14 +91,18 @@ export function baseUrl(req: FastifyRequest): string {
 
 export function createApiServer(options: ApiOptions): FastifyInstance {
   const app = Fastify({ logger: options.logger ?? false, bodyLimit: 64 * 1024 * 1024, routerOptions: { maxParamLength: 500, ignoreTrailingSlash: true } });
+  recordRoutes(app);
+  const orgMode = options.orgMode ?? LIVE_MODE;
+  if (orgMode.mode !== options.engine.mode) throw new Error(`createApiServer: org mode ${orgMode.mode} does not match the engine's ${options.engine.mode}`);
   const ctx: ApiContext = {
     engine: options.engine,
-    sessions: new SessionStore(options.engine, options.organizationId, options.auth ?? { mode: "permissive" }),
+    sessions: new SessionStore(options.engine, options.organizationId, options.auth ?? { mode: "permissive" }, orgMode.mode),
     organizationId: options.organizationId,
     recordTypeIds: options.recordTypeIds,
     defaultVersion: options.defaultVersion ?? "59.0",
     unsupported: new Set(),
     locators: new Map(),
+    orgMode,
   };
 
   void app.register(formbody);
@@ -128,6 +137,7 @@ export function createApiServer(options: ApiOptions): FastifyInstance {
     req.apiVersion = m?.[1] ?? ctx.defaultVersion;
     done();
   });
+  registerReadOnlyGuard(app, ctx);
 
   app.addHook("onSend", (req, reply, payload, done) => {
     if (req.url.startsWith("/services/data/")) {

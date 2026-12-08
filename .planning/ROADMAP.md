@@ -46,9 +46,9 @@ Goal: spin up orglet on an SFDX retrieve plus a Heimdall backup and browse the f
 
 - [x] **Phase 15: Files Model** - ContentDocument auto-create, versions, VersionData download, ContentDocumentLink, blob store interface (completed 2026-11-04)
 - [x] **Phase 16: Archive Fixture Generator** - deterministic Heimdall-shaped backup of `examples/acme` in `examples/acme-archive` (completed 2026-11-21)
-- [ ] **Phase 17: Archive Mode & Read-Only** - persisted org mode, write refusal, no-write `up`, frozen formula storage
-- [ ] **Phase 18: Archive Loader** - `orglet archive load` streams the backup into an empty archive org
-- [ ] **Phase 19: Erasure** - CLI-only hard delete with a ledger the loader respects
+- [x] **Phase 17: Archive Mode & Read-Only** - persisted org mode, write refusal, no-write `up`, frozen formula storage (completed 2026-11-21)
+- [x] **Phase 18: Archive Loader** - `orglet archive load` streams the backup into an empty archive org (completed 2026-11-27)
+- [x] **Phase 19: Erasure** - CLI-only hard delete with a ledger the loader respects (completed 2026-12-07)
 - [ ] **Phase 20: Record Browsing UI** - search, record page, related lists, files, archive banner
 - [ ] **Phase 21: Archive Acceptance** - end-to-end proof on public fixtures in CI (pglite and Postgres)
 
@@ -107,7 +107,17 @@ Plans:
   2. In an archive org, REST insert/update/upsert/delete/undelete, each composite subrequest, Bulk 2.0 ingest job creation, SOAP and `emptyRecycleBin` all answer one real Salesforce status code with HTTP 403, while query, queryAll, describe, limits and Bulk 2.0 query keep working; jsforce and simple-salesforce surface the code without retrying (a table-driven test covers every non-GET route)
   3. `up` on an archive org writes no data (no bootstrap rows, `__mdt` sync, roll-up backfill or formula roll-up admission) and a second `up` leaves every table's row count unchanged; login works with a synthetic admin session
   4. Formula and roll-up fields are stored columns of backed-up values, selectable, filterable and orderable in SOQL, never recomputed, with describe still `calculated: true`; the next `up` reports no `schema-drop` or `schema-narrow` for them
-**Plans**: TBD
+**Plans**: 10 plans
+- [x] 17-01-PLAN.md — FieldDef.frozen + isComputed + freezeSchema, frozen-aware isVirtual, _orglet.org_mode table and ARCHIVE_READER
+- [x] 17-02-PLAN.md — READ_ONLY_STATUS_CODE + readOnlyArchive (403) and the DmlEngine archive guard (refuse first, no importMode)
+- [x] 17-03-PLAN.md — Archive DDL planner (no FK/NOT NULL/unique/limits) and migrate archive option (additive only, no backfill)
+- [x] 17-04-PLAN.md — isComputed at every read-path formula site, registries skip frozen fields, formula-site audit gate
+- [x] 17-05-PLAN.md — Route classification table + fail-closed archive hook (D-06 test) and SOAP write-operation faults
+- [x] 17-06-PLAN.md — orglet check shows mode/as-of (text, summary, JSON); reset needs --confirm-archive-reset
+- [x] 17-07-PLAN.md — Synthetic archive reader session, unauthenticated /orglet/status, UI mode indicator
+- [x] 17-08-PLAN.md — @orglet/archive createArchiveOrg, readArchiveIdentity, cmdt drift, FsBlobStore, shared test helper
+- [x] 17-09-PLAN.md — orglet up reads the mode first: archive branch, "load, up, up" row-count test, end-to-end archive app
+- [x] 17-10-PLAN.md — archive-readonly conformance leg (jsforce + simple-salesforce, no retry) and README archive section
 **Notes**: Discuss-phase decisions: the read-only status code and whether it carries the `UNSUPPORTED:` marker (D1, owns ARCH-02); the foreign-key policy of archive-mode DDL (D2, shapes the tables the loader writes); frozen-storage naming (`frozen` flag versus storage enum). Audit every `formula !== undefined` site.
 
 ### Phase 18: Archive Loader
@@ -120,7 +130,17 @@ Plans:
   3. Values coerce from Bulk CSV conventions; rows the schema cannot hold, CSV columns the retrieve lacks and references to absent records are counted per object and field as `UNSUPPORTED:archive-*` diagnostics (including `archive-dangling-reference`), never echo cell values and are never dropped or nulled silently
   4. Memory stays flat as CSV size grows; the Postgres `COPY` sink and the pglite `INSERT` sink produce identical tables, proved by a test
   5. The report lists per object rows loaded, deleted, versions skipped, dangling counts and blob references resolved/missing; `--summary` and `--json` work like `check`; abort exits non-zero and no record value is printed
-**Plans**: TBD
+**Plans**: 9 plans in 4 waves
+Plans:
+- [x] 18-01-PLAN.md — Dependencies, day-1 COPY spike, load state in the mode row, up refuses loading/failed, check/status report it
+- [x] 18-02-PLAN.md — Lenient archiveCoerce and the per-CSV column plan (matched, derived, lacking)
+- [x] 18-03-PLAN.md — Index reader: winner cursor with the documented tie order, org id, key-prefix pre-flight, second-pglite index helper
+- [x] 18-04-PLAN.md — Dangling-reference census and blob check (merge-join over the files/ listing)
+- [x] 18-05-PLAN.md — Guarded streaming CSV reader (csv-parse) with differential and back-pressure tests
+- [x] 18-06-PLAN.md — Object store (directory and S3-compatible), S3BlobStore for up, in-process S3 stub
+- [x] 18-07-PLAN.md — COPY and INSERT sinks with the identical-tables test (Postgres)
+- [x] 18-08-PLAN.md — loadArchive orchestration, value-free LoadReport, fixture/abort/adversarial integration tests
+- [x] 18-09-PLAN.md — `orglet archive load` CLI with check-like report modes, no-leak test, README
 **Notes**: Day-1 spike: probe `COPY` on pglite (D3, re-run on 0.5.15) before planning sinks; the sink interface with two implementations is the agreed fallback. Discuss-phase decision: the foreign-key policy of D2 decides how LOAD-06 is detected (post-load anti-join census versus pre-commit audit) and whether stub rows exist; version retention is latest-only (D5). Also open: stage-then-merge, CSV parser choice, lenient coercer.
 
 ### Phase 19: Erasure
@@ -132,7 +152,16 @@ Plans:
   2. No HTTP path erases: `emptyRecycleBin` and Bulk `hardDelete` are refused like every other write
   3. Each erasure appends to a ledger in `_orglet` (object, Id, timestamp, reason, operator) that stores no erased values and survives `reset`
   4. Re-running `archive load` from the unchanged backup skips ledgered Ids, so erased records do not come back
-**Plans**: TBD
+**Plans**: 8 plans in 5 waves
+Plans:
+- [x] 19-01-PLAN.md — Erasure ledger in _orglet (keyed by source org Id), source_org_id on the mode row, per-file org Id test isolation
+- [x] 19-02-PLAN.md — No HTTP path erases: Bulk hardDelete and SOAP emptyRecycleBin regression tests; dropBulkJobs takes a Queryable
+- [x] 19-03-PLAN.md — Loader skips ledgered Ids, records the source org Id, reports ledger-skipped counts
+- [x] 19-04-PLAN.md — Erased-record count in orglet check and GET /orglet/status
+- [x] 19-05-PLAN.md — eraseArchive: Id parsing, gates, cascade closure, reference census, one-transaction hard delete + ledger + Bulk purge
+- [x] 19-06-PLAN.md — Residue proofs: reload after reset, Bulk purge, Content rows, cascade cycle, frozen roll-ups, leftover scan
+- [x] 19-07-PLAN.md — `orglet archive erase` CLI: dry run by default, counts-only report, reset survival, output hygiene
+- [x] 19-08-PLAN.md — README erase section and the pglite + Postgres phase gate
 **Notes**: Open sub-questions: cascade scope (master-detail only versus all children), anonymise versus delete, purge of `_orglet.bulk_*` rows. Blobs in the shared backup store are reported as left, not deleted.
 
 ### Phase 20: Record Browsing UI
@@ -179,9 +208,9 @@ Plans:
 | 14. Check Report & Enterprise Acceptance | v1.1 | 12/12 | Complete    | 2026-10-31 |
 | 15. Files Model | v1.2 | 10/10 | Complete    | 2026-11-04 |
 | 16. Archive Fixture Generator | v1.2 | 6/6 | Complete    | 2026-11-21 |
-| 17. Archive Mode & Read-Only | v1.2 | 0/0 | Not started | - |
-| 18. Archive Loader | v1.2 | 0/0 | Not started | - |
-| 19. Erasure | v1.2 | 0/0 | Not started | - |
+| 17. Archive Mode & Read-Only | v1.2 | 10/10 | Complete    | 2026-11-21 |
+| 18. Archive Loader | v1.2 | 9/9 | Complete    | 2026-11-27 |
+| 19. Erasure | v1.2 | 8/8 | Complete    | 2026-12-07 |
 | 20. Record Browsing UI | v1.2 | 0/0 | Not started | - |
 | 21. Archive Acceptance | v1.2 | 0/0 | Not started | - |
 
@@ -193,7 +222,7 @@ Unsequenced ideas captured for a later milestone. 999.1-999.7 (the gaps observed
 
 **Goal:** Load __e platform events as objects that accept POST /sobjects (publish) and describe correctly but store nothing queryable, with an optional change-event stream, as groundwork for EVT-01 (CDC/Platform Events to Kafka/SQS). Removes UNSUPPORTED:object-kind for __e.
 **Requirements:** TBD
-**Plans:** 6/6 plans complete
+**Plans:** 10/10 plans complete
 
 Plans:
 - [ ] TBD (promote with /gsd:review-backlog when ready)

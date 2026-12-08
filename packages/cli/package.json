@@ -21,7 +21,8 @@
     "@orglet/schema": "workspace:*",
     "@orglet/formula": "workspace:*",
     "@orglet/engine": "workspace:*",
-    "@orglet/api": "workspace:*"
+    "@orglet/api": "workspace:*",
+    "@orglet/archive": "workspace:*"
   },
   "bin": {
     "orglet": "./dist/index.js"

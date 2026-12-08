@@ -62,7 +62,7 @@ export class RollupRegistry {
     for (const parent of schema.objects.values()) {
       for (const field of parent.fields) {
         const rollup = field.rollup;
-        if (!rollup) continue;
+        if (!rollup || field.frozen === true) continue; // Phase 17 D-19: a frozen roll-up is a backed-up value; never maintained or backfilled.
         const child = schema.getObject(rollup.childObject);
         if (!child) continue;
         const watched = new Set<string>([rollup.foreignKey]);

@@ -1,9 +1,9 @@
 /**
- * Small whole-text reader for Bulk 2.0 CSV as Heimdall stores it (LF line endings). A streaming reader is the
- * archive loader's concern. Errors carry a line number and a reason, never cell content.
+ * Small whole-text reader for Bulk 2.0 CSV as Heimdall stores it (LF line endings). The streaming reader for the archive loader
+ * lives in csvstream.ts. Errors carry a line number and a reason, never cell content.
  */
 
-export type ArchiveCsvReason = "empty" | "missing-final-newline" | "unterminated-quote" | "ragged-row" | "carriage-return";
+export type ArchiveCsvReason = "empty" | "missing-final-newline" | "unterminated-quote" | "ragged-row" | "carriage-return" | "malformed" | "too-large";
 
 export class ArchiveCsvError extends Error {
   constructor(

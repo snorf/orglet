@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.2
 milestone_name: archive mode
-status: verifying
-stopped_at: Phase 16 complete and verified
-last_updated: "2026-11-21T08:39:57.367Z"
-last_activity: 2026-11-21
+status: executing
+stopped_at: Phase 19 executed and verified
+last_updated: "2026-12-07T15:27:33.188Z"
+last_activity: 2026-12-07
 progress:
   total_phases: 11
-  completed_phases: 2
-  total_plans: 16
-  completed_plans: 16
-  percent: 18
+  completed_phases: 5
+  total_plans: 43
+  completed_plans: 43
+  percent: 57
 ---
 
 # Project State
@@ -23,17 +23,17 @@ See: .planning/PROJECT.md (updated 2026-11-03 at the start of v1.2)
 **Core value:** A Salesforce client pointed at orglet cannot tell the difference for the surface
 orglet claims to support, and anything it does not support is logged as `UNSUPPORTED:<area>`
 rather than faked.
-**Current focus:** Phase 17 — archive-mode-read-only (next: /gsd:discuss-phase 17)
+**Current focus:** Phase 20 — record browsing UI (not yet discussed)
 
 ## Current Position
 
 Milestone: v1.2 "archive mode" (previous: v1.1 shipped 2026-11-01, archive in milestones/)
-Phase: 17 (archive-mode-read-only) — NOT STARTED
+Phase: 20 (record browsing UI)
 Plan: Not started
-Status: Phase 16 complete and verified (16-VERIFICATION.md: passed, 3/3 criteria)
-Last activity: 2026-11-21
+Status: Phase 19 complete and verified; Phase 20 not started
+Last activity: 2026-12-07
 
-Progress: [███░░░░░░░] 29% (v1.2: 2 of 7 phases)
+Progress: [████░░░░░░] 57% (v1.2: 5 of 7 phases)
 
 ## Performance Metrics
 
@@ -165,6 +165,20 @@ Progress: [███░░░░░░░] 29% (v1.2: 2 of 7 phases)
 | Phase 16 P04 | 25min | 2 tasks | 6 files |
 | Phase 16 P05 | 15min | 2 tasks | 40 files |
 | Phase 16 P06 | 15min | 2 tasks | 1 files |
+| Phase 17 P02 | 15min | 1 tasks | 4 files |
+| Phase 17 P01 | 12min | 2 tasks | 8 files |
+| Phase 17 P06 | 15min | 2 tasks | 6 files |
+| Phase 17 P05 | 25min | 2 tasks | 6 files |
+| Phase 17 P03 | 20min | 2 tasks | 5 files |
+| Phase 17 P07 | 15min | 2 tasks | 6 files |
+| Phase 17 P08 | 20min | 3 tasks | 12 files |
+| Phase 17 P04 | 15min | 3 tasks | 6 files |
+| Phase 17 P09 | 40min | 3 tasks | 3 files |
+| Phase 17 P10 | 30min | 2 tasks | 7 files |
+| Phase 18 P01 | 15min | 3 tasks | 12 files |
+| Phase 18 P06 | 20min | 2 tasks | 11 files |
+| Phase 18 P08 | 25min | 3 tasks | 3 files |
+| Phase 18 P09 | 35min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -182,6 +196,23 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 - [Phase 16]: Roll-ups are seeded as supplied (import mode stores them); tsconfig.scripts.json maps @orglet/sigha to built d.ts
 - [Phase 16]: Query results keep formula fields at SELECT position (computedAt) so Bulk CSV headers match Heimdall column rule
 - [Phase 16]: Fixture CSV names are synthetic 750 Ids; BigTable__c LIMIT 8 forces two CSVs per period
+- [Phase 17]: Read-only refusal: one constant INSERT_UPDATE_DELETE_NOT_ALLOWED_DURING_MAINTENANCE, HTTP 403, engine mode 'archive' mutually exclusive with importMode
+- [Phase 17]: Frozen storage is FieldDef.frozen + isComputed; org mode in _orglet.org_mode; archive fallback org Id 00D000000000000EAA (checksum corrected)
+- [Phase 17]: Reset confirmation flag is --confirm-archive-reset; check reads org mode best-effort with a 2s cap
+- [Phase 17]: SOAP write faults in archive orgs answer HTTP 403 with sf:UnexpectedErrorFault; advertised serverUrl route registered only in archive orgs
+- [Phase 17]: Archive DDL types Id/reference columns as text; archive migrate reports kept differences as archive-schema-kept and never alters
+- [Phase 17]: 17-07: /orglet/status unauthenticated, never exposes blob-store config; archive logins all yield synthetic reader
+- [Phase 17]: createArchiveOrg writes mode row first, refuses non-empty schemas, seeds __mdt with the reader Id; FsBlobStore invalid keys answer undefined (404 path)
+- [Phase 17]: Plan 04: formula/isVirtual sites gated by an ALLOWED line-count map in frozen-audit.test.ts; soql uses isComputed only
+- [Phase 17]: 17-09: unreachable database keeps the pre-archive output order (admission warnings, key-prefix file, two connection lines); mode is read right after connecting
+- [Phase 17]: 17-10: archive-readonly conformance leg proves both SDKs surface the read-only code with one request per refused call; prepare.mjs refuses empty ORG_SCHEMA
+- [Phase 18]: Archive load state is a nullable org_mode.load_state column (NULL never loaded); readOrgMode tolerates Phase 17 tables via to_jsonb
+- [Phase 18]: Load failures after the first createArchiveOrg write are state failed, before it refused
+- [Phase 18]: archive load prints connection failures as fixed text plus pg error code, never URLs
+- [Phase 19]: Erasure ledger lives in @orglet/schema as _orglet.erasure_ledger, keyed by the first 15 characters of the source org Id, record Id stored as canonical 18 characters; source_org_id is a column on org_mode
+- [Phase 19]: eraseArchive never throws; refusals happen before any write and rows, ledger, source-org write-back and Bulk job purge share one transaction (dry run ends in ROLLBACK)
+- [Phase 19]: No locking against a running `orglet up`; the operator is told to stop the server before an erase
+- [Phase 19]: Tests isolate ledger rows by giving each test file its own fixture index org Id
 
 ### Pending Todos
 
@@ -206,6 +237,6 @@ file (last at commit 8920ac9) and in `milestones/v1.1-ROADMAP.md` (Milestone Sum
 
 ## Session Continuity
 
-Last session: 2026-11-21T08:26:10.545Z
-Stopped at: Completed 16-06-PLAN.md
-Resume file: None
+Last session: 2026-12-07T15:30:00.000Z
+Stopped at: Phase 19 executed and verified
+Resume file: .planning/phases/19-erasure/19-VERIFICATION.md

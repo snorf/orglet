@@ -61,7 +61,7 @@
     return el;
   };
   const app = $("#app");
-  const state = { token: sessionStorage.getItem("orglet.token"), user: sessionStorage.getItem("orglet.user"), objects: [], current: null, tab: "records", soql: "", result: null, error: null };
+  const state = { token: sessionStorage.getItem("orglet.token"), user: sessionStorage.getItem("orglet.user"), objects: [], current: null, status: null, tab: "records", soql: "", result: null, error: null };
 
   async function api(path, options = {}) {
     const res = await fetch(`/services/data/v${V}/${path}`, { ...options, headers: { Authorization: `Bearer ${state.token}`, "Content-Type": "application/json", ...(options.headers || {}) } });
@@ -82,6 +82,13 @@
     sessionStorage.setItem("orglet.token", state.token); sessionStorage.setItem("orglet.user", username);
   }
 
+  function modeLabel() {
+    const st = state.status;
+    if (!st) return "";
+    if (st.mode !== "archive") return "live org";
+    return "archive" + (st.asOf ? ", as of " + st.asOf.slice(0, 10) : "") + (st.loaded ? "" : ", not loaded");
+  }
+
   function renderLogin() {
     const form = h("form", { class: "login", onsubmit: async (e) => {
       e.preventDefault();
@@ -89,6 +96,7 @@
       catch (err) { $("#err", form).textContent = err.message; }
     } },
       h("h2", { style: "margin-top:0" }, "orglet"),
+      state.status ? h("p", { class: "muted" }, modeLabel()) : null,
       h("p", { class: "muted" }, "Sign in with an org user. In permissive mode any password works."),
       h("label", { for: "u" }, "Username"), h("input", { id: "u", value: "admin@orglet.local", autocomplete: "username" }),
       h("label", { for: "p" }, "Password"), h("input", { id: "p", type: "password", value: "x", autocomplete: "current-password" }),
@@ -228,11 +236,12 @@
     else if (state.tab === "soql") body = renderSoql();
     else body = state.current ? h("div", {}, h("p", { class: "muted" }, state.soql), state.error ? h("div", { class: "error" }, state.error) : null, state.result ? resultTable(state.result.records) : h("p", { class: "muted" }, "Loading…")) : h("p", { class: "muted" }, "Pick an object on the left, or write SOQL.");
     app.replaceChildren(
-      h("header", {}, h("h1", {}, "orglet"), h("span", { class: "muted" }, state.current || ""), h("span", { class: "meta" }, state.user, " · ", h("span", { class: "link", onclick: logout }, "sign out"))),
+      h("header", {}, h("h1", {}, "orglet"), h("span", { class: "muted" }, state.current || ""), state.status ? h("span", { class: "muted" }, modeLabel()) : null, h("span", { class: "meta" }, state.user, " · ", h("span", { class: "link", onclick: logout }, "sign out"))),
       h("main", {}, nav, h("section", {}, tabs, h("div", { class: "panel" }, body))));
   }
 
   (async () => {
+    try { state.status = await (await fetch("/orglet/status")).json(); } catch { state.status = null; }
     if (state.token) { try { await loadObjects(); } catch { state.token = null; } }
     render();
   })();
